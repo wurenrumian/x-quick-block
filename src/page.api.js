@@ -140,7 +140,7 @@
               maxScrolls: { type: 'number', description: 'Maximum auto-scroll rounds (default 20).' },
               includeHidden: {
                 type: 'boolean',
-                description: 'Include cards hidden by language/ad/block filters (default true).'
+                description: 'Include cards hidden by language/block filters (default true).'
               }
             }
           },

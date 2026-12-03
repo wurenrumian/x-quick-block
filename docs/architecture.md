@@ -1,0 +1,83 @@
+# 工作原理
+
+扩展由两个 world 的 content script 组成：
+
+```
+页面自己的请求 ──► src/hook.main.js（MAIN world，document_start）
+                    │ 抄下 authorization / x-csrf-token
+                    │ 抄下 Block/Unblock/Mute/Unmute 的 queryId + 请求体
+                    ▼ window.postMessage
+            src/content/creds.js（隔离世界，存 chrome.storage.local）
+                    ▼
+            src/content/api.js　按三级策略发请求
+```
+
+`hook.main.js` 只做「抄作业」：包一层 `fetch` / `XMLHttpRequest`，从 X 自己发出的 `/i/api/` 请求里复制请求头和 GraphQL 模板，然后通过 `window.postMessage` 交给隔离世界。它不主动发请求，也不写 DOM。
+
+这样做的原因：
+
+- 不硬编码一个会过期的 Bearer；
+- 不申请 `cookies` / `webRequest` 权限；
+- X 改 GraphQL 接口时，还能回放学到的真实模板。
+
+## 屏蔽 / 静音的三级降级
+
+| 级别 | 手段 | 说明 |
+| --- | --- | --- |
+| 1 | `POST /i/api/1.1/blocks/create.json` 或 `/mutes/users/create.json`（`screen_name`） | 网页版一直在用的接口，最稳；失败时自动带随机 `x-client-transaction-id` 重试一次 |
+| 2 | 回放学到的 `BlockUser` / `MuteUser` GraphQL 模板 | queryId 和 features 都是真的（从你页面的真实请求里抄的），只替换 `user_id` |
+| 3 | 报错并提示 | 弹窗里能看到「GraphQL 模板 未学到」；此时手动屏蔽 / 静音一个人，本次请求会被 hook 学下来，之后第 2 级永久可用 |
+
+撤销走对应的 `destroy.json` / `UnblockUser` / `UnmuteUser`，降级顺序相同。
+
+## 从 DOM 里认人
+
+用户名从 `a[href]` 解析，并排除 `/home`、`/explore`、`/i` 这类站点路径。
+
+| 布局 | 帖子 | 用户卡片 |
+| --- | --- | --- |
+| 旧布局 | `article[data-testid="tweet"]` | `[data-testid="UserCell"]` |
+| 2026 新布局 | `<article>`（无 `data-testid`） | `div[role="link"][data-href="/handle"]` |
+
+新布局里引用推文和转帖里面还套着 `<article>`：
+
+- 引用推文在 `[data-slot="embedded-tweet-frame"]` 里；
+- 转帖是「外壳 article > 真正的帖子 article」。
+
+插件会跳过这两种情况，只给真正的作者挂按钮。点击瞬间会重新解析一次作者，避免 X 的虚拟列表复用 DOM 导致「点了别人」。
+
+## 语言过滤
+
+语言过滤不依赖任何接口：
+
+- 旧布局读 `[data-testid="tweetText"][lang]`；
+- 新布局读正文的 `div[dir="auto"][lang]`。
+
+被自动翻译过的正文没有 `lang`，用 `whitespace-pre-wrap` 认正文。只认这条帖子自己的正文，引用推文里的正文会被跳过。
+
+命中列表后给整条 `article` 加 `display: none`；新布局下还会把外层带内边距的 `role="link"` 单元格一起收起，避免留下空白。
+
+### 自动翻译
+
+X 自动翻译后 `lang` 会变成译文语言。插件先找「显示原文」按钮 / 「翻译自 xx」提示条，用 `Intl.DisplayNames` 把提示条上的语言名反查回代码，再按原文语言过滤。
+
+认不出原文、且 `lang` 正好等于界面语言时，一律不藏 —— 宁可漏一条，也不会把英语帖当成中文帖藏掉。
+
+## 虚拟列表位移
+
+X 的新布局是 `ul` + 绝对定位的 `li` + `translateY`。藏掉一条后，如果只是 `display: none`，后面的条目会留一个洞。
+
+插件不改 X 的 `transform`，而是用独立的 CSS `translate` 属性叠加偏移：
+
+- 把「上方所有被整条藏掉的条目高度」逐条累加扣掉；
+- 再用上一条的实际底边兜底；
+- 同步缩小 `ul.style.height` 的占位；
+- X 滚动时重写 `translateY` 不会覆盖这个偏移，页面不会跳。
+
+回复页里一条列表项可能同时装着上下文父帖和主帖。主帖被藏后 X 会把整条当 0 高，插件按实际渲染高度兜底，保证后面的帖子不压到父帖。
+
+## 状态与同步
+
+- 设置、最近操作、凭据都存在 `chrome.storage.local`。
+- 设置改动通过 `storage.onChanged` 同步到所有打开的 x.com 标签页。
+- 屏蔽 / 静音成功后先把本地状态和页面 DOM 更新掉；X 自己刷新时会再移除一次。
