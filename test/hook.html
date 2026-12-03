@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>hook.main.js 冒烟测试</title>
+  </head>
+  <body>
+    <pre id="result">running…</pre>
+    <script src="../src/hook.main.js"></script>
+    <script>
+      /* hook.main.js 在 MAIN world 拦截 fetch / XHR，这里扮演「X 自己的代码」发两条请求 */
+      const got = [];
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.__xblk) got.push(e.data);
+      });
+
+      (async () => {
+        await fetch('/i/api/graphql/QID_BLOCK_1/BlockUser', {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer TOKEN_A',
+            'x-csrf-token': 'CSRF_A',
+            'x-client-transaction-id': 'TX_A'
+          },
+          body: JSON.stringify({ variables: { user_id: '42' }, features: { a: true } })
+        }).catch(() => {});
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/i/api/graphql/QID_UNBLOCK_2/UnblockUser');
+        xhr.setRequestHeader('Authorization', 'Bearer TOKEN_B');
+        xhr.setRequestHeader('x-csrf-token', 'CSRF_B');
+        xhr.send(JSON.stringify({ variables: { user_id: '43' } }));
+
+        /* 静音模板也要学下来 */
+        const xhrMute = new XMLHttpRequest();
+        xhrMute.open('POST', '/i/api/graphql/QID_MUTE_3/MuteUser');
+        xhrMute.setRequestHeader('Authorization', 'Bearer TOKEN_D');
+        xhrMute.setRequestHeader('x-csrf-token', 'CSRF_D');
+        xhrMute.setRequestHeader('x-client-transaction-id', 'TX_D');
+        xhrMute.send(JSON.stringify({ variables: { user_id: '44' } }));
+
+        /* 非目标接口：只该抄 headers，不该产出模板 */
+        await fetch('/i/api/1.1/blocks/create.json', {
+          method: 'POST',
+          headers: { authorization: 'Bearer TOKEN_C', 'x-csrf-token': 'CSRF_C' },
+          body: 'screen_name=alice'
+        }).catch(() => {});
+
+        await new Promise((r) => setTimeout(r, 400));
+
+        const results = [];
+        const ok = (name, cond, extra) => results.push({ name, pass: Boolean(cond), extra: extra || '' });
+
+        const auths = got.filter((m) => m.kind === 'headers').map((m) => m.payload.authorization);
+        const tpls = got.filter((m) => m.kind === 'template').map((m) => m.payload);
+
+        ok('抄到 fetch 的 authorization', auths.includes('Bearer TOKEN_A'), auths.join(','));
+        ok('抄到 XHR 的 authorization', auths.includes('Bearer TOKEN_B'), auths.join(','));
+        ok('抄到普通接口的 authorization', auths.includes('Bearer TOKEN_C'), auths.join(','));
+        ok('BlockUser 模板 queryId/body', tpls.some((t) => t.op === 'BlockUser' && t.queryId === 'QID_BLOCK_1' && /"user_id":"42"/.test(t.body)));
+        ok('UnblockUser 模板来自 XHR', tpls.some((t) => t.op === 'UnblockUser' && t.queryId === 'QID_UNBLOCK_2' && /"user_id":"43"/.test(t.body)));
+        ok('MuteUser 模板来自 XHR', tpls.some((t) => t.op === 'MuteUser' && t.queryId === 'QID_MUTE_3' && /"user_id":"44"/.test(t.body)));
+        ok('模板带上 transaction id', tpls.some((t) => t.op === 'BlockUser' && t.headers.transactionId === 'TX_A'));
+        ok('MuteUser 模板也带 transaction id', tpls.some((t) => t.op === 'MuteUser' && t.headers.transactionId === 'TX_D'));
+        ok('普通接口不产出模板', tpls.length === 3, 'count=' + tpls.length);
+
+        const failed = results.filter((r) => !r.pass);
+        document.getElementById('result').textContent =
+          results.map((r) => (r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.extra ? '  [' + r.extra + ']' : '')).join('\n') +
+          '\n\n' + (failed.length ? failed.length + ' 项失败' : '全部通过') +
+          '\n\n捕获到的消息：\n' + JSON.stringify(got, null, 2);
+        window.__HOOK_RESULT = { total: results.length, failed: failed.length, results };
+      })();
+    </script>
+  </body>
+</html>

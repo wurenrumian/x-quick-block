@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>X 一键屏蔽 — 离线冒烟测试</title>
+    <link rel="stylesheet" href="../src/content/block.css" />
+    <style>
+      body { font: 13px system-ui, sans-serif; padding: 16px; }
+      article, [data-testid="UserCell"], [role="link"][data-href] { border-bottom: 1px solid #ddd; padding: 8px 0; }
+      [data-testid="User-Name"] { display: flex; gap: 8px; align-items: center; }
+      .row { display: flex; gap: 8px; align-items: center; }
+      .row a { text-decoration: none; }
+      #result { white-space: pre-wrap; font-family: ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <h1>冒烟测试</h1>
+    <div id="timeline">
+      <article data-testid="tweet" id="t1">
+        <div data-testid="User-Name">
+          <a href="/alice"><span>Alice</span></a>
+          <a href="/alice"><span>@alice</span></a>
+          <a href="/alice/status/1"><time>1h</time></a>
+        </div>
+        <p>alice 的帖子</p>
+      </article>
+
+      <article data-testid="tweet" id="t2">
+        <div data-testid="User-Name">
+          <a href="/home"><span>Home</span></a>
+        </div>
+        <p>这条的「作者」其实是站点路径，不该出现按钮</p>
+      </article>
+
+      <div data-testid="UserCell" id="c1">
+        <div data-testid="User-Name">
+          <a href="/bob"><span>Bob</span></a>
+          <a href="/bob"><span>@bob</span></a>
+        </div>
+      </div>
+
+      <article data-testid="tweet" id="t5">
+        <div data-testid="User-Name">
+          <a href="/erin"><span>Erin</span></a>
+          <a href="/erin"><span>@erin</span></a>
+        </div>
+        <div data-testid="tweetText" lang="en">a tweet in english</div>
+      </article>
+
+      <article data-testid="tweet" id="t6">
+        <div data-testid="User-Name">
+          <a href="/frank"><span>Frank</span></a>
+          <a href="/frank"><span>@frank</span></a>
+        </div>
+        <div data-testid="tweetText" lang="ja">日本語のツイート</div>
+      </article>
+
+      <article data-testid="tweet" id="t7">
+        <div data-testid="User-Name">
+          <a href="/gina"><span>Gina</span></a>
+          <a href="/gina"><span>@gina</span></a>
+        </div>
+        <div data-testid="tweetText">这条没有 lang 属性</div>
+      </article>
+
+      <!-- 只有引用推文有正文：不该拿引用块的语言过滤整条帖子 -->
+      <article data-testid="tweet" id="t8">
+        <div data-testid="User-Name">
+          <a href="/hank"><span>Hank</span></a>
+          <a href="/hank"><span>@hank</span></a>
+        </div>
+        <div role="link">
+          <div data-testid="tweetText" lang="ja">引用推文</div>
+        </div>
+      </article>
+
+      <!-- 主帖英语 + 引用日语：应按英语判断 -->
+      <article data-testid="tweet" id="t9">
+        <div data-testid="User-Name">
+          <a href="/ivy"><span>Ivy</span></a>
+          <a href="/ivy"><span>@ivy</span></a>
+        </div>
+        <div data-testid="tweetText" lang="en">quote tweet below</div>
+        <div role="link">
+          <div data-testid="tweetText" lang="ja">引用推文</div>
+        </div>
+      </article>
+
+      <!-- 自动翻译：正文已变成中文 lang="zh"，原文语言写在「翻译自日语」里 -->
+      <article data-testid="tweet" id="t10">
+        <div data-testid="User-Name">
+          <a href="/jack"><span>Jack</span></a>
+          <a href="/jack"><span>@jack</span></a>
+        </div>
+        <div dir="ltr"><span>翻译自日语</span><span role="button">显示原文</span></div>
+        <div data-testid="tweetText" lang="zh">这是译成中文的日语帖子</div>
+      </article>
+
+      <!-- 自动翻译：界面中文、提示条是英文文案 -->
+      <article data-testid="tweet" id="t11">
+        <div data-testid="User-Name">
+          <a href="/kate"><span>Kate</span></a>
+          <a href="/kate"><span>@kate</span></a>
+        </div>
+        <div dir="ltr">
+          <span>Translated from English</span>
+          <span role="button">Show original</span>
+        </div>
+        <div data-testid="tweetText" lang="zh">an english post translated into chinese</div>
+      </article>
+
+      <!-- 自动翻译但原文语言认不出来：不该按译文的中文过滤 -->
+      <article data-testid="tweet" id="t12">
+        <div data-testid="User-Name">
+          <a href="/lara"><span>Lara</span></a>
+          <a href="/lara"><span>@lara</span></a>
+        </div>
+        <div dir="ltr">
+          <span>翻译自瓦坎达语</span>
+          <span role="button">显示原文</span>
+        </div>
+        <div data-testid="tweetText" lang="zh">无法识别原文语言的译文</div>
+      </article>
+
+      <!-- 已翻译但没有「翻译自」提示条，lang 仍是原文 -->
+      <article data-testid="tweet" id="t13">
+        <div data-testid="User-Name">
+          <a href="/mike"><span>Mike</span></a>
+          <a href="/mike"><span>@mike</span></a>
+        </div>
+        <div data-testid="tweetText" lang="ja">翻訳されたが lang は原文のまま</div>
+        <span role="button">显示原文</span>
+      </article>
+
+      <!-- 已翻译但没有提示条，lang 等于界面语言：无法判断，宁可不藏 -->
+      <article data-testid="tweet" id="t14">
+        <div data-testid="User-Name">
+          <a href="/nina"><span>Nina</span></a>
+          <a href="/nina"><span>@nina</span></a>
+        </div>
+        <div data-testid="tweetText" lang="zh">不知道原文是什么语言的译文</div>
+        <span role="button">显示原文</span>
+      </article>
+
+      <!-- 英文提示条同样可能和按钮文字粘在一起 -->
+      <article data-testid="tweet" id="t15">
+        <div data-testid="User-Name">
+          <a href="/olga"><span>Olga</span></a>
+          <a href="/olga"><span>@olga</span></a>
+        </div>
+        <div dir="ltr"><span>Translated from English</span><span role="button">Show original</span></div>
+        <div data-testid="tweetText" lang="zh">english tweet translated to chinese</div>
+      </article>
+
+      <!-- X 中文文案偶尔用简称「印尼语」 -->
+      <article data-testid="tweet" id="t16">
+        <div data-testid="User-Name">
+          <a href="/pete"><span>Pete</span></a>
+          <a href="/pete"><span>@pete</span></a>
+        </div>
+        <div dir="ltr"><span>翻译自印尼语</span><span role="button">显示原文</span></div>
+        <div data-testid="tweetText" lang="zh">terjemahan bahasa indonesia</div>
+      </article>
+
+      <!-- 只有静态的「翻译自 xx」提示条、没有「显示原文」按钮 -->
+      <article data-testid="tweet" id="t17">
+        <div data-testid="User-Name">
+          <a href="/quinn"><span>Quinn</span></a>
+          <a href="/quinn"><span>@quinn</span></a>
+        </div>
+        <div dir="ltr"><svg width="12" height="12"></svg><span>翻译自韩语</span></div>
+        <div data-testid="tweetText" lang="zh">한국어 게시물의 번역</div>
+      </article>
+
+      <!-- 正文自己写了「翻译自英语」：不能被当成翻译提示条 -->
+      <article data-testid="tweet" id="t18">
+        <div data-testid="User-Name">
+          <a href="/rose"><span>Rose</span></a>
+          <a href="/rose"><span>@rose</span></a>
+        </div>
+        <div data-testid="tweetText" dir="auto" lang="ja">翻译自英语是这段正文的一部分</div>
+      </article>
+
+      <!-- ================= 2026 新布局：没有 data-testid ================= -->
+
+      <!-- 帖子：作者名和 @handle 是两个链接，正文是 div[dir=auto][lang] -->
+      <article id="n1">
+        <div class="row">
+          <a href="/newalice"><div>New Alice</div></a>
+          <span><a href="/newalice"><span>@newalice</span></a></span>
+        </div>
+        <div dir="auto" lang="de" class="whitespace-pre-wrap wrap-anywhere">ein neuer Beitrag</div>
+      </article>
+
+      <!-- 转帖：外壳 article > 真正的帖子 article，按钮只能出现在里面那层 -->
+      <article id="n2">
+        <a href="/reposter">Orca 已转帖</a>
+        <article id="n2inner">
+          <div class="row">
+            <a href="/innerauthor"><div>Inner Author</div></a>
+            <span><a href="/innerauthor"><span>@innerauthor</span></a></span>
+          </div>
+          <div dir="auto" lang="de" class="whitespace-pre-wrap wrap-anywhere">der eigentliche Beitrag</div>
+        </article>
+      </article>
+
+      <!-- 引用推文：role=link 的嵌入框里有另一个 article，不重复注入、不拿引用语言过滤 -->
+      <article id="n3">
+        <div class="row">
+          <a href="/quoter"><div>Quoter</div></a>
+          <span><a href="/quoter"><span>@quoter</span></a></span>
+        </div>
+        <div dir="auto" lang="de" class="whitespace-pre-wrap wrap-anywhere">mein kommentar</div>
+        <div role="link" data-slot="embedded-tweet-frame" data-href="/other/status/2">
+          <article id="n3quote">
+            <div class="row">
+              <a href="/other"><div>Other</div></a>
+              <span><a href="/other"><span>@other</span></a></span>
+            </div>
+            <div dir="auto" lang="ja" class="whitespace-pre-wrap wrap-anywhere">引用された投稿</div>
+          </article>
+        </div>
+      </article>
+
+      <!-- 用户卡片：role=link + data-href="/handle" -->
+      <div role="link" data-href="/newbie" id="n4">
+        <div class="row">
+          <div>
+            <span><a href="/newbie"><div>Newbie</div></a></span>
+            <span><a href="/newbie"><span>@newbie</span></a></span>
+          </div>
+          <button type="button" aria-label="关注 @newbie">关注</button>
+        </div>
+      </div>
+
+      <!-- 新布局的译文帖：正文没有 lang，只能靠「翻译自 日语」+「显示原文」还原原文语言 -->
+      <article id="n5">
+        <div class="row">
+          <a href="/translated"><div>Translated</div></a>
+          <span><a href="/translated"><span>@translated</span></a></span>
+        </div>
+        <div class="row">
+          <div class="row">
+            <span><svg width="12" height="12"></svg></span>
+            <span>翻译自 日语</span>
+            <button type="button">显示原文</button>
+          </div>
+        </div>
+        <div dir="auto" class="whitespace-pre-wrap wrap-anywhere">これは翻訳された投稿です</div>
+      </article>
+
+      <!-- 新布局的虚拟列表：绝对定位 li + translateY，藏起来的高度要从后面的位移里扣掉 -->
+      <ul id="vt" style="position: relative; height: 200px; width: 100%; padding: 0; margin: 0; list-style: none;">
+        <li style="position: absolute; left: 0; top: 0; transform: translateY(0px); width: 100%;">
+          <article id="v1">
+            <div class="row">
+              <a href="/virtualja"><div>Virtual JA</div></a>
+              <span><a href="/virtualja"><span>@virtualja</span></a></span>
+            </div>
+            <div dir="auto" lang="ja" class="whitespace-pre-wrap wrap-anywhere">最初の投稿</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; transform: translateY(100px); width: 100%;">
+          <article id="v2">
+            <div class="row">
+              <a href="/virtualen"><div>Virtual EN</div></a>
+              <span><a href="/virtualen"><span>@virtualen</span></a></span>
+            </div>
+            <div dir="auto" lang="en" class="whitespace-pre-wrap wrap-anywhere">second post</div>
+          </article>
+        </li>
+      </ul>
+
+      <!-- 虚拟列表：中间一条被藏掉时，后面每一条都要跟着上移；
+           而且 X 之后重写 translateY 时位置不能变（偏移写在 translate 上，不会被覆盖） -->
+      <ul id="vt3" style="position: relative; height: 400px; width: 100%; padding: 0; margin: 0; list-style: none;">
+        <li style="position: absolute; left: 0; top: 0; width: 100%; transform: translateY(0px);">
+          <article id="g1" style="height: 100px; box-sizing: border-box; overflow: hidden;">
+            <div class="row"><a href="/g1"><div>G1</div></a><span><a href="/g1"><span>@g1</span></a></span></div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap" style="min-height: 60px">第一条</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; width: 100%; transform: translateY(100px);">
+          <article id="g2" style="height: 100px; box-sizing: border-box; overflow: hidden;">
+            <div class="row"><a href="/g2"><div>G2</div></a><span><a href="/g2"><span>@g2</span></a></span></div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap" style="min-height: 60px">第二条</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; width: 100%; transform: translateY(200px);">
+          <article id="g3" style="height: 100px; box-sizing: border-box; overflow: hidden;">
+            <div class="row"><a href="/g3"><div>G3</div></a><span><a href="/g3"><span>@g3</span></a></span></div>
+            <div dir="auto" lang="ja" class="whitespace-pre-wrap" style="min-height: 60px">第三条，日语，被藏</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; width: 100%; transform: translateY(300px);">
+          <article id="g4" style="height: 100px; box-sizing: border-box; overflow: hidden;">
+            <div class="row"><a href="/g4"><div>G4</div></a><span><a href="/g4"><span>@g4</span></a></span></div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap" style="min-height: 60px">第四条</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; width: 100%; transform: translateY(400px);">
+          <article id="g5" style="height: 100px; box-sizing: border-box; overflow: hidden;">
+            <div class="row"><a href="/g5"><div>G5</div></a><span><a href="/g5"><span>@g5</span></a></span></div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap" style="min-height: 60px">第五条</div>
+          </article>
+        </li>
+      </ul>
+
+      <!-- 回复页：一条 li 里同时装着上下文父帖（可见）和主帖（被语言过滤）。
+           X 会把整条当 0 高，后面的帖子会叠到父帖上；插件要把父帖的高度补回来。 -->
+      <ul id="vt2" style="position: relative; height: 300px; width: 100%; padding: 0; margin: 0; list-style: none;">
+        <li style="position: absolute; left: 0; top: 0; transform: translateY(0px); width: 100%;">
+          <article id="c1">
+            <div class="row">
+              <a href="/contextauthor"><div>Context Author</div></a>
+              <span><a href="/contextauthor"><span>@contextauthor</span></a></span>
+            </div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap wrap-anywhere">上下文父帖，仍然可见</div>
+          </article>
+          <article id="c2">
+            <div class="row">
+              <a href="/mainauthor"><div>Main Author</div></a>
+              <span><a href="/mainauthor"><span>@mainauthor</span></a></span>
+            </div>
+            <div dir="auto" lang="ja" class="whitespace-pre-wrap wrap-anywhere">主帖，被日语过滤藏掉</div>
+          </article>
+        </li>
+        <li style="position: absolute; left: 0; top: 0; transform: translateY(0px); width: 100%;">
+          <article id="c3">
+            <div class="row">
+              <a href="/nextauthor"><div>Next Author</div></a>
+              <span><a href="/nextauthor"><span>@nextauthor</span></a></span>
+            </div>
+            <div dir="auto" lang="de" class="whitespace-pre-wrap wrap-anywhere">下一条不能叠到父帖上</div>
+          </article>
+        </li>
+      </ul>
+
+    </div>
+
+    <pre id="result">running…</pre>
+
+    <script>
+      /* content script 需要的最小 chrome API 桩 */
+      window.chrome = {
+        storage: {
+          local: {
+            get: async () => window.__stubBag || {},
+            set: async (patch) => {
+              window.__stubWrites = Object.assign(window.__stubWrites || {}, patch);
+            }
+          },
+          onChanged: {
+            addListener(fn) {
+              window.__stubOnChanged = fn;
+            }
+          }
+        },
+        runtime: {
+          onMessage: { addListener() {} },
+          lastError: null
+        }
+      };
+      /* 初始设置：日语过滤已打开，用来测「加载时就直接生效」 */
+      window.__stubBag = {
+        'xqb.settings': {
+          enabled: true,
+          confirm: false,
+          langFilter: { enabled: true, langs: ['ja'] }
+        }
+      };
+    </script>
+    <script src="../src/content/creds.js"></script>
+    <script src="../src/content/api.js"></script>
+    <script src="../src/content/lang.js"></script>
+    <script src="../src/content/ui.js"></script>
+    <script src="../src/content/main.js"></script>
+    <script src="../src/content/agent.js"></script>
+    <script src="../src/page.api.js"></script>
+
+    <script>
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const results = [];
+      const check = (name, pass, extra) => results.push({ name, pass: Boolean(pass), extra: extra || '' });
+
+      (async () => {
+        await sleep(300);
+
+        const t1btn = document.querySelector('#t1 .xqb-btn');
+        check('帖子注入按钮', Boolean(t1btn));
+        check('handle 解析 = alice', t1btn && t1btn.dataset.handle === 'alice', t1btn && t1btn.dataset.handle);
+        check('初始 title 说明是屏蔽', t1btn && /屏蔽/.test(t1btn.title), t1btn && t1btn.title);
+
+        check('保留路径 /home 不注入', !document.querySelector('#t2 .xqb-btn'));
+
+        const c1btn = document.querySelector('#c1 .xqb-btn');
+        check('用户卡片注入按钮', Boolean(c1btn));
+        check('卡片 handle = bob', c1btn && c1btn.dataset.handle === 'bob', c1btn && c1btn.dataset.handle);
+
+        /* ---------- 2026 新布局（没有 data-testid） ---------- */
+        const n1btn = document.querySelector('#n1 .xqb-btn');
+        check('新布局帖子注入按钮', Boolean(n1btn));
+        check('新布局 handle = newalice', n1btn && n1btn.dataset.handle === 'newalice', n1btn && n1btn.dataset.handle);
+        check('新布局语言按钮 = 德语',
+          Boolean(document.querySelector('#n1 .xqb-lang')) &&
+            document.querySelector('#n1 .xqb-lang .xqb-lang-label').textContent === '德语');
+
+        const n2btns = document.querySelectorAll('#n2 .xqb-btn');
+        check('新布局转帖：只在真正的帖子上注入一次', n2btns.length === 1, String(n2btns.length));
+        check('新布局转帖 handle = innerauthor',
+          n2btns[0] && n2btns[0].dataset.handle === 'innerauthor', n2btns[0] && n2btns[0].dataset.handle);
+
+        const n3btns = document.querySelectorAll('#n3 .xqb-btn');
+        check('新布局引用推文不重复注入', n3btns.length === 1, String(n3btns.length));
+        check('新布局引用推文 handle = quoter',
+          n3btns[0] && n3btns[0].dataset.handle === 'quoter', n3btns[0] && n3btns[0].dataset.handle);
+
+        const n4btn = document.querySelector('#n4 .xqb-btn');
+        check('新布局用户卡片注入按钮', Boolean(n4btn));
+        check('新布局用户卡片 handle = newbie', n4btn && n4btn.dataset.handle === 'newbie', n4btn && n4btn.dataset.handle);
+        check('新布局用户卡片标记为 cell', document.getElementById('n4').dataset.xqbKind === 'cell');
+
+        const vtLi2 = document.getElementById('vt').children[1];
+        /* 组合位置 = X 的 transform + 我们叠加的 translate（Y 是最后一个值） */
+        const readY = (li) => {
+          const m = /translateY\((-?[\d.]+)px\)/.exec(li.style.transform || '');
+          const t = /(-?[\d.]+)px\s*$/.exec(li.style.translate || '');
+          return (m ? parseFloat(m[1]) : 0) + (t ? parseFloat(t[1]) : 0);
+        };
+        check('虚拟列表：隐藏项的高度从后续位移里扣掉', readY(vtLi2) < 100, String(readY(vtLi2)));
+
+        const vt2 = document.getElementById('vt2');
+        const vt2Li1 = vt2.children[0];
+        const vt2Li2 = vt2.children[1];
+        const contextH = Math.round(vt2Li1.getBoundingClientRect().height);
+        check('虚拟列表：同一条里藏掉主帖后，下一条不叠到上下文父帖上',
+          readY(vt2Li2) >= contextH - 1, String(readY(vt2Li2)) + ' / ' + contextH);
+
+        /* 中间藏一条：后面的条目必须全部跟上，不能只提一条留个洞；
+           X 重写 translateY 时也不能把我们的偏移冲掉 */
+        const vt3 = document.getElementById('vt3');
+        const vt3Lis = [...vt3.children];
+        const visibleRows = () =>
+          vt3Lis
+            .map((li, i) => ({ i, r: li.getBoundingClientRect(), hidden: !!li.querySelector('.xqb-lang-hidden') }))
+            .filter((x) => !x.hidden);
+        const vt3Gaps = () => {
+          const rows = visibleRows();
+          const out = [];
+          for (let i = 0; i < rows.length - 1; i += 1) {
+            const gap = Math.round(rows[i + 1].r.top - rows[i].r.bottom);
+            if (Math.abs(gap) > 1) out.push([rows[i].i, rows[i + 1].i, gap]);
+          }
+          return out;
+        };
+        check('虚拟列表：中间藏一条后，后面所有帖子都跟上，不留空白',
+          vt3Gaps().length === 0, JSON.stringify(vt3Gaps()));
+        check('虚拟列表：藏一条后仍然没有叠压',
+          visibleRows().every((row, i, arr) => i === 0 || arr[i - 1].r.bottom <= row.r.top + 1));
+        const vt3Tops = visibleRows().map((row) => Math.round(row.r.top));
+        /* 模拟 X 在滚动时按自己的模型重写 translateY（值没变） */
+        vt3Lis.forEach((li, i) => {
+          li.style.transform = 'translateY(' + i * 100 + 'px)';
+        });
+        const vt3TopsAfter = visibleRows().map((row) => Math.round(row.r.top));
+        check('虚拟列表：X 重写 translateY 后位置不变',
+          vt3Tops.every((top, i) => Math.abs(vt3TopsAfter[i] - top) < 1),
+          JSON.stringify({ before: vt3Tops, after: vt3TopsAfter }));
+
+        /* 动态插入：模拟无限滚动 */
+        const t4 = document.createElement('article');
+        t4.dataset.testid = 'tweet';
+        t4.id = 't4';
+        t4.innerHTML =
+          '<div data-testid="User-Name"><a href="/carol"><span>Carol</span></a>' +
+          '<a href="/carol"><span>@carol</span></a></div><p>新帖</p>';
+        document.getElementById('timeline').appendChild(t4);
+        await sleep(300);
+        const t4btn = document.querySelector('#t4 .xqb-btn');
+        check('动态插入的帖子也拿到按钮', Boolean(t4btn));
+        check('动态卡 handle = carol', t4btn && t4btn.dataset.handle === 'carol');
+
+        /* ---------- api.js 真实调用层（之前这里被整体 stub 掉，漏掉过 bug） ---------- */
+        const realApi = XBLK.api;
+        const nativeFetch = window.fetch;
+        XBLK.creds.setHeaders({ authorization: 'Bearer TESTBEARER', csrf: 'TESTCSRF' });
+
+        const httpCalls = [];
+        const stubFetch = (handler) => {
+          window.fetch = async (url, init) => {
+            httpCalls.push({ url: String(url), init: init || {} });
+            return handler(String(url), init || {});
+          };
+        };
+        const okRes = { ok: true, status: 200, text: async () => '' };
+
+        stubFetch(async () => okRes);
+        const blockRes = await realApi.block('alice');
+        check('api.block 返回成功', blockRes.ok, JSON.stringify(blockRes));
+        check('打到 /i/api/1.1/blocks/create.json', httpCalls[0] && httpCalls[0].url === '/i/api/1.1/blocks/create.json', httpCalls[0] && httpCalls[0].url);
+        const sentHeaders = (httpCalls[0] && httpCalls[0].init.headers) || {};
+        check('带 authorization', sentHeaders.authorization === 'Bearer TESTBEARER', sentHeaders.authorization);
+        check('带 x-csrf-token', sentHeaders['x-csrf-token'] === 'TESTCSRF', sentHeaders['x-csrf-token']);
+        check('body 用 screen_name', String((httpCalls[0] && httpCalls[0].init.body) || '').includes('screen_name=alice'), (httpCalls[0] && httpCalls[0].init.body));
+
+        httpCalls.length = 0;
+        await realApi.unblock('alice');
+        check('取消屏蔽打到 blocks/destroy.json', httpCalls[0] && httpCalls[0].url === '/i/api/1.1/blocks/destroy.json', httpCalls[0] && httpCalls[0].url);
+
+        /* 静音走 mutes 接口 */
+        httpCalls.length = 0;
+        const muteRes = await realApi.mute('alice');
+        check('api.mute 返回成功', muteRes.ok, JSON.stringify(muteRes));
+        check('静音打到 mutes/users/create.json',
+          httpCalls[0] && httpCalls[0].url === '/i/api/1.1/mutes/users/create.json', httpCalls[0] && httpCalls[0].url);
+        check('静音 body 用 screen_name',
+          String((httpCalls[0] && httpCalls[0].init.body) || '').includes('screen_name=alice'),
+          httpCalls[0] && httpCalls[0].init.body);
+
+        httpCalls.length = 0;
+        await realApi.unmute('alice');
+        check('取消静音打到 mutes/users/destroy.json',
+          httpCalls[0] && httpCalls[0].url === '/i/api/1.1/mutes/users/destroy.json', httpCalls[0] && httpCalls[0].url);
+
+        /* 限流：直接失败，不该抛异常 */
+        stubFetch(async () => ({ ok: false, status: 429, text: async () => '' }));
+        const limited = await realApi.block('ratelimited');
+        check('429 被翻译成可读错误', limited.ok === false && /限流/.test(limited.message), limited.message);
+
+        /* 第 2 级通道：REST 404 → 用学到的 GraphQL 模板回放 */
+        XBLK.creds.setTemplate('BlockUser', {
+          queryId: 'QID_TEST',
+          body: JSON.stringify({ variables: { user_id: '0' }, features: { f1: true } }),
+          headers: { transactionId: 'TX_TEST' }
+        });
+        httpCalls.length = 0;
+        stubFetch(async (url) => {
+          if (url.indexOf('/1.1/blocks/') !== -1) return { ok: false, status: 404, text: async () => '' };
+          if (url.indexOf('/1.1/users/show') !== -1) return { ok: true, status: 200, text: async () => JSON.stringify({ id_str: '999' }) };
+          return okRes;
+        });
+        const viaGql = await realApi.block('graphqluser');
+        check('REST 失效时走 GraphQL 备用通道', viaGql.ok && viaGql.via === 'graphql', JSON.stringify(viaGql));
+        const gqlCall = httpCalls.find((c) => c.url.indexOf('/graphql/') !== -1);
+        check('GraphQL URL 用学到的 queryId', gqlCall && gqlCall.url === '/i/api/graphql/QID_TEST/BlockUser', gqlCall && gqlCall.url);
+        check('GraphQL body 换成真实 user_id', gqlCall && /"user_id":"999"/.test(gqlCall.init.body), gqlCall && gqlCall.init.body);
+        check('GraphQL 保留原 features', gqlCall && /"features":\{"f1":true\}/.test(gqlCall.init.body));
+
+        /* 第 2 级通道同样适用于静音 */
+        XBLK.creds.setTemplate('MuteUser', {
+          queryId: 'QID_MUTE',
+          body: JSON.stringify({ variables: { user_id: '0' }, features: { m: true } })
+        });
+        httpCalls.length = 0;
+        stubFetch(async (url) => {
+          if (url.indexOf('/1.1/mutes/') !== -1) return { ok: false, status: 404, text: async () => '' };
+          if (url.indexOf('/1.1/users/show') !== -1) return { ok: true, status: 200, text: async () => JSON.stringify({ id_str: '777' }) };
+          return okRes;
+        });
+        const muteGql = await realApi.mute('muteuser');
+        check('静音 REST 失效时走 GraphQL 备用通道', muteGql.ok && muteGql.via === 'graphql', JSON.stringify(muteGql));
+        const muteCall = httpCalls.find((c) => c.url.indexOf('/graphql/') !== -1);
+        check('MuteUser URL 用学到的 queryId',
+          muteCall && muteCall.url === '/i/api/graphql/QID_MUTE/MuteUser', muteCall && muteCall.url);
+        check('MuteUser body 换成真实 user_id', muteCall && /"user_id":"777"/.test(muteCall.init.body), muteCall && muteCall.init.body);
+
+        window.fetch = nativeFetch;
+
+        /* 点击 → 屏蔽 */
+        const calls = [];
+        XBLK.api.block = async (h) => {
+          calls.push(['block', h]);
+          return { ok: true, via: 'rest', message: '' };
+        };
+        XBLK.api.unblock = async (h) => {
+          calls.push(['unblock', h]);
+          return { ok: true, via: 'rest', message: '' };
+        };
+
+        t1btn.click();
+        await sleep(150);
+        check('点击后调用了 block(alice)', calls.some((c) => c[0] === 'block' && c[1] === 'alice'), JSON.stringify(calls));
+        check('被屏蔽的帖子被隐藏', document.getElementById('t1').classList.contains('xqb-hidden'));
+        check('按钮进入已屏蔽状态', t1btn.dataset.state === 'done', t1btn.dataset.state);
+
+        const toast = document.querySelector('.xqb-toast');
+        check('出现提示条', Boolean(toast), toast && toast.textContent);
+        const undo = document.querySelector('.xqb-toast-action');
+        check('提示条带撤销按钮', Boolean(undo));
+
+        /* 撤销 */
+        undo.click();
+        await sleep(200);
+        check('撤销调用了 unblock(alice)', calls.some((c) => c[0] === 'unblock' && c[1] === 'alice'), JSON.stringify(calls));
+        check('帖子恢复显示', !document.getElementById('t1').classList.contains('xqb-hidden'));
+        check('按钮回到 idle', t1btn.dataset.state === 'idle', t1btn.dataset.state);
+
+        /* 点击 → 静音 */
+        XBLK.api.mute = async (h) => {
+          calls.push(['mute', h]);
+          return { ok: true, via: 'rest', message: '' };
+        };
+        XBLK.api.unmute = async (h) => {
+          calls.push(['unmute', h]);
+          return { ok: true, via: 'rest', message: '' };
+        };
+
+        const t1mute = document.querySelector('#t1 .xqb-mute');
+        check('帖子注入静音按钮', Boolean(t1mute));
+        check('静音按钮 handle = alice', t1mute && t1mute.dataset.handle === 'alice', t1mute && t1mute.dataset.handle);
+        t1mute.click();
+        await sleep(150);
+        check('点击静音调用了 mute(alice)', calls.some((c) => c[0] === 'mute' && c[1] === 'alice'), JSON.stringify(calls));
+        check('静音后帖子被隐藏', document.getElementById('t1').classList.contains('xqb-hidden'));
+        check('静音按钮进入已静音状态', t1mute.dataset.state === 'done', t1mute.dataset.state);
+        const muteToast = [...document.querySelectorAll('.xqb-toast')].find((t) => /已静音/.test(t.textContent));
+        check('静音后出现提示条', Boolean(muteToast));
+        const muteUndo = muteToast && muteToast.querySelector('.xqb-toast-action');
+        check('静音提示条带撤销', Boolean(muteUndo));
+        muteUndo.click();
+        await sleep(200);
+        check('撤销静音调用了 unmute(alice)', calls.some((c) => c[0] === 'unmute' && c[1] === 'alice'), JSON.stringify(calls));
+        check('静音撤销后帖子恢复', !document.getElementById('t1').classList.contains('xqb-hidden'));
+        check('静音按钮回到 idle', t1mute.dataset.state === 'idle', t1mute.dataset.state);
+
+        /* 二次确认：第一次点变成红色对勾，第二次才执行 */
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: { enabled: true, confirm: true, langFilter: { enabled: true, langs: ['ja'] } }
+            }
+          },
+          'local'
+        );
+        await sleep(120);
+        const t1confirm = document.querySelector('#t1 .xqb-btn');
+        const callsBeforeConfirm = calls.length;
+        t1confirm.click();
+        await sleep(50);
+        check('二次确认第一次点进入 armed', t1confirm.dataset.state === 'armed', t1confirm.dataset.state);
+        const checkIcon = t1confirm.querySelector('.xqb-icon-check');
+        check('armed 时显示对勾', checkIcon && getComputedStyle(checkIcon).display !== 'none', checkIcon && getComputedStyle(checkIcon).display);
+        check('armed 时不显示斜杠', getComputedStyle(t1confirm.querySelector('.xqb-icon-slash')).display === 'none');
+        check('armed 时没有发请求', calls.length === callsBeforeConfirm, JSON.stringify(calls.slice(callsBeforeConfirm)));
+        t1confirm.click();
+        await sleep(150);
+        check('第二次点才真正屏蔽',
+          calls.length === callsBeforeConfirm + 1 && calls[callsBeforeConfirm][0] === 'block',
+          JSON.stringify(calls.slice(callsBeforeConfirm)));
+
+        /* 后面的用例按「不二次确认」继续 */
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: { enabled: true, confirm: false, langFilter: { enabled: true, langs: ['ja'] } }
+            }
+          },
+          'local'
+        );
+        await sleep(120);
+
+        /* 新布局点击：转帖要屏蔽真正的作者，并且连外壳一起藏掉 */
+        n2btns[0].click();
+        await sleep(150);
+        check('新布局转帖点击的是真正的作者',
+          calls.some((c) => c[0] === 'block' && c[1] === 'innerauthor'), JSON.stringify(calls));
+        check('新布局转帖内层被标记隐藏',
+          document.getElementById('n2inner').classList.contains('xqb-hidden'));
+        check('新布局转帖外壳一起收起',
+          getComputedStyle(document.getElementById('n2')).display === 'none',
+          getComputedStyle(document.getElementById('n2')).display);
+
+        /* 失败路径 */
+        XBLK.api.block = async () => ({ ok: false, message: '被 X 限流了（429），过几分钟再试' });
+        t4btn.click();
+        await sleep(150);
+        const errToast = document.querySelector('.xqb-toast--error');
+        check('失败时显示错误提示', Boolean(errToast), errToast && errToast.textContent);
+        check('失败后按钮可再次点击', t4btn.dataset.state === 'idle', t4btn.dataset.state);
+
+        /* ---------- 语言过滤 ---------- */
+        const t5 = document.getElementById('t5');
+        const t6 = document.getElementById('t6');
+        const t7 = document.getElementById('t7');
+        const t8 = document.getElementById('t8');
+        const t9 = document.getElementById('t9');
+        const t10 = document.getElementById('t10');
+        const t11 = document.getElementById('t11');
+        const t12 = document.getElementById('t12');
+        const t13 = document.getElementById('t13');
+        const t14 = document.getElementById('t14');
+        const t15 = document.getElementById('t15');
+        const t16 = document.getElementById('t16');
+        const t17 = document.getElementById('t17');
+        const t18 = document.getElementById('t18');
+
+        check('从 DOM 读出语言 = en', XBLK.lang.detect(t5) === 'en', XBLK.lang.detect(t5));
+        check('设置里的日语帖子加载时就被隐藏', t6.classList.contains('xqb-lang-hidden'));
+        check('没命中的语言不隐藏', !t5.classList.contains('xqb-lang-hidden'));
+        check('没有 lang 的帖子不隐藏也没有语言按钮',
+          !t7.classList.contains('xqb-lang-hidden') && !t7.querySelector('.xqb-lang'));
+        check('只有引用正文时不按引用语言过滤',
+          XBLK.lang.detect(t8) === '' && !t8.classList.contains('xqb-lang-hidden'), XBLK.lang.detect(t8));
+        check('有主帖正文时按主帖语言判断',
+          XBLK.lang.detect(t9) === 'en' && !t9.classList.contains('xqb-lang-hidden'), XBLK.lang.detect(t9));
+
+        /* 自动翻译：lang 已变成译文语言，要按「翻译自 xx」的原文语言判断 */
+        check('译文帖按原文语言识别（中→日）', XBLK.lang.detect(t10) === 'ja', XBLK.lang.detect(t10));
+        check('原文是日语的译文帖被隐藏', t10.classList.contains('xqb-lang-hidden'));
+        check('英文提示条也能识别原文语言', XBLK.lang.detect(t11) === 'en', XBLK.lang.detect(t11));
+        check('原文是英语的译文帖不因译文是中文而隐藏',
+          !t11.classList.contains('xqb-lang-hidden'), t11.className);
+        check('原文语言认不出时按没有语言处理',
+          XBLK.lang.detect(t12) === '' && !t12.classList.contains('xqb-lang-hidden'), XBLK.lang.detect(t12));
+        check('已翻译但 lang 仍是原文时沿用 lang', XBLK.lang.detect(t13) === 'ja', XBLK.lang.detect(t13));
+        check('原文是日语的这类帖子同样隐藏', t13.classList.contains('xqb-lang-hidden'));
+        check('无法判断原文且 lang=界面语言时宁可不藏',
+          XBLK.lang.detect(t14) === '' && !t14.classList.contains('xqb-lang-hidden'), XBLK.lang.detect(t14));
+        check('英文提示条与按钮粘连也能识别', XBLK.lang.detect(t15) === 'en', XBLK.lang.detect(t15));
+        check('中文简称「印尼语」能识别', XBLK.lang.detect(t16) === 'id', XBLK.lang.detect(t16));
+        check('只有静态提示条也能识别原文语言', XBLK.lang.detect(t17) === 'ko', XBLK.lang.detect(t17));
+        check('正文里出现「翻译自英语」不算翻译', XBLK.lang.detect(t18) === 'ja', XBLK.lang.detect(t18));
+
+        /* 新布局的语言识别 */
+        const n1 = document.getElementById('n1');
+        const n3 = document.getElementById('n3');
+        const n5 = document.getElementById('n5');
+        check('新布局从 div[dir=auto][lang] 读出语言', XBLK.lang.detect(n1) === 'de', XBLK.lang.detect(n1));
+        check('新布局引用块语言不参与整条判断', XBLK.lang.detect(n3) === 'de', XBLK.lang.detect(n3));
+        check('新布局引用块自己不被过滤', !document.getElementById('n3quote').classList.contains('xqb-lang-hidden'));
+        check('新布局译文正文没有 lang 也能按原文语言识别', XBLK.lang.detect(n5) === 'ja', XBLK.lang.detect(n5));
+        check('新布局译文帖被日语过滤隐藏', n5.classList.contains('xqb-lang-hidden'));
+        const n5lang = document.querySelector('#n5 .xqb-lang');
+        check('新布局译文帖语言按钮显示「日语」',
+          Boolean(n5lang) && n5lang.querySelector('.xqb-lang-label').textContent === '日语',
+          n5lang && n5lang.textContent);
+
+        const t10lang = document.querySelector('#t10 .xqb-lang');
+        check('译文帖的语言按钮显示原文语言「日语」',
+          Boolean(t10lang) && t10lang.querySelector('.xqb-lang-label').textContent === '日语',
+          t10lang && t10lang.textContent);
+
+        const t5lang = document.querySelector('#t5 .xqb-lang');
+        check('语言按钮出现并显示「英语」',
+          Boolean(t5lang) && t5lang.querySelector('.xqb-lang-label').textContent === '英语',
+          t5lang && t5lang.textContent);
+
+        /* 时间线上的语言标记只展示，点了不会改设置 */
+        t5lang.click();
+        await sleep(200);
+        check('点语言标记不会隐藏任何帖子', !t5.classList.contains('xqb-lang-hidden'));
+        check('语言标记不是按钮', t5lang.tagName === 'SPAN', t5lang.tagName);
+        check('语言标记提示去弹窗设置', /弹窗/.test(t5lang.title || ''), t5lang.title);
+
+        /* 隐藏语言只能从弹窗改：模拟 storage.onChanged */
+        window.__stubOnChanged({
+          'xqb.settings': {
+            newValue: {
+              enabled: true,
+              confirm: false,
+              langFilter: { enabled: true, langs: ['ja', 'en'] }
+            }
+          }
+        }, 'local');
+        await sleep(600);
+        check('弹窗开启英语后隐藏所有英语帖', t5.classList.contains('xqb-lang-hidden'));
+        check('同语言的其它帖子一起隐藏', t9.classList.contains('xqb-lang-hidden'));
+        check('原文为英语的译文帖也一起隐藏', t11.classList.contains('xqb-lang-hidden'));
+        check('其他语言不受影响', !t7.classList.contains('xqb-lang-hidden'));
+        check('统计出 13 条被语言隐藏的帖子', XBLK.lang.summary().hidden === 13, JSON.stringify(XBLK.lang.summary()));
+
+        window.__stubOnChanged({
+          'xqb.settings': {
+            newValue: {
+              enabled: true,
+              confirm: false,
+              langFilter: { enabled: true, langs: ['ja'] }
+            }
+          }
+        }, 'local');
+        await sleep(600);
+        check('弹窗关掉英语后英语帖恢复', !t5.classList.contains('xqb-lang-hidden'));
+        check('同语言帖子一起恢复', !t9.classList.contains('xqb-lang-hidden'));
+        check('恢复英语后日语仍隐藏', t6.classList.contains('xqb-lang-hidden'));
+
+        /* 弹窗改设置走 storage.onChanged，页面要立刻跟着变 */
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: { enabled: true, confirm: false, langFilter: { enabled: false, langs: ['ja'] } }
+            }
+          },
+          'local'
+        );
+        await sleep(600); /* 位移在 rAF 里修正，后台标签页的 rAF 可能被节流 */
+        check('关掉语言过滤后日语帖恢复', !t6.classList.contains('xqb-lang-hidden'));
+        check('关掉后统计归零', XBLK.lang.summary().hidden === 0, JSON.stringify(XBLK.lang.summary()));
+        check('虚拟列表：恢复后位移还原', Math.abs(readY(vtLi2) - 100) < 0.5, String(readY(vtLi2)));
+
+        /* 只过滤中文时：正文被译成中文的帖子不能跟着被误藏 */
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: { enabled: true, confirm: false, langFilter: { enabled: true, langs: ['zh'] } }
+            }
+          },
+          'local'
+        );
+        await sleep(100);
+        check('过滤中文时不误伤译成中文的日语帖', !t10.classList.contains('xqb-lang-hidden'), t10.className);
+        check('过滤中文时不误伤译成中文的英语帖', !t11.classList.contains('xqb-lang-hidden'), t11.className);
+        check('过滤中文时无法判断原文的译文也不藏',
+          !t12.classList.contains('xqb-lang-hidden') && !t14.classList.contains('xqb-lang-hidden'));
+        check('过滤中文时没有任何帖子被藏', XBLK.lang.summary().hidden === 0, JSON.stringify(XBLK.lang.summary()));
+
+        /* 虚拟列表复用：同一个 article 换了作者 */
+        document.getElementById('t4').querySelector('[data-testid="User-Name"]').innerHTML =
+          '<a href="/dave"><span>Dave</span></a><a href="/dave"><span>@dave</span></a>';
+        await sleep(4500); /* 兜底扫描周期是 4s */
+        const t4btn2 = document.querySelector('#t4 .xqb-btn');
+        check('复用节点后按钮跟随新作者', t4btn2 && t4btn2.dataset.handle === 'dave', t4btn2 && t4btn2.dataset.handle);
+
+        /* ---------- agent 接口：评论导出 + 批量屏蔽 ---------- */
+        check('agent 接口挂到 XBLK.agent', Boolean(XBLK.agent && XBLK.agent.exportComments));
+
+        const pageExport = await XBLK.agent.exportComments({});
+        check('导出：非详情页按 page 处理', pageExport.page.mode === 'page', pageExport.page.mode);
+        check('导出：包含普通帖子 alice', pageExport.comments.some((c) => c.handle === 'alice'),
+          JSON.stringify(pageExport.handles));
+        check('导出：转帖外壳不出现，只出现真正的作者',
+          pageExport.comments.some((c) => c.handle === 'innerauthor') &&
+            !pageExport.comments.some((c) => c.handle === 'reposter'));
+        check('导出：引用块里的 article 不重复导出',
+          !pageExport.comments.some((c) => c.handle === 'other'));
+        const quoterItem = pageExport.comments.find((c) => c.handle === 'quoter');
+        check('导出：引用帖只取自己的正文', quoterItem && quoterItem.text === 'mein kommentar',
+          quoterItem && quoterItem.text);
+        const ivyItem = pageExport.comments.find((c) => c.handle === 'ivy');
+        check('导出：旧布局引用帖不把引用正文当自己的正文',
+          ivyItem && ivyItem.text === 'quote tweet below', ivyItem && ivyItem.text);
+        const hankItem = pageExport.comments.find((c) => c.handle === 'hank');
+        check('导出：旧布局纯引用帖没有自己的正文', hankItem && hankItem.text === '',
+          hankItem && hankItem.text);
+        const aliceItem = pageExport.comments.find((c) => c.handle === 'alice');
+        check('导出：带 status id 和原文链接',
+          aliceItem && aliceItem.id === '1' && /\/alice\/status\/1$/.test(aliceItem.url),
+          aliceItem && JSON.stringify({ id: aliceItem.id, url: aliceItem.url }));
+        check('导出：handle 去重', pageExport.handles.length === new Set(pageExport.handles).size,
+          JSON.stringify(pageExport.handles));
+        check('导出：被屏蔽过的作者带 blocked 标记',
+          pageExport.comments.some((c) => c.handle === 'alice' && c.blocked === true));
+
+        const twoPerLevel = await XBLK.agent.exportComments({ maxPerLevel: 2 });
+        check('导出：maxPerLevel 限制每层数量', twoPerLevel.comments.length === 2,
+          String(twoPerLevel.comments.length));
+        check('导出：maxPerLevel 记录被截断数量', twoPerLevel.stats.truncated.perLevel > 0,
+          JSON.stringify(twoPerLevel.stats.truncated));
+
+        const noDepth = await XBLK.agent.exportComments({ maxDepth: 0 });
+        check('导出：maxDepth=0 不导出任何评论', noDepth.comments.length === 0,
+          String(noDepth.comments.length));
+
+        const threadExport = await XBLK.agent.exportComments({ scope: 'thread', includeRoot: true });
+        check('导出：thread 模式把第一条当主帖', threadExport.post && threadExport.post.handle === 'alice',
+          threadExport.post && threadExport.post.handle);
+        check('导出：主帖不在 comments 里重复', !threadExport.comments.some((c) => c.id === threadExport.post.id));
+        check('导出：旧布局能解析 status id', threadExport.post && threadExport.post.id === '1',
+          threadExport.post && threadExport.post.id);
+        check('导出：旧布局能解析作者显示名', threadExport.post && /Alice/.test(threadExport.post.name),
+          threadExport.post && threadExport.post.name);
+
+        const noHidden = await XBLK.agent.exportComments({ includeHidden: false });
+        check('导出：includeHidden=false 跳过被隐藏的卡片', noHidden.stats.hiddenSkipped >= 2,
+          String(noHidden.stats.hiddenSkipped));
+
+        const dry = await XBLK.agent.blockUsers(
+          [
+            '@alice',
+            'bob',
+            'alice',
+            'https://x.com/eve/status/123',
+            'https://x.com/i/web/status/456',
+            'bad-handle',
+            'toolonghandle1234567890'
+          ],
+          { dryRun: true, toast: false }
+        );
+        check('批量：解析 @name / 链接并去重',
+          JSON.stringify(dry.handles) === '["alice","bob","eve"]', JSON.stringify(dry.handles));
+        check('批量：dryRun 不发请求且默认跳过已屏蔽',
+          dry.dryRun === true && dry.summary.skipped === 1 && dry.summary.succeeded === 2,
+          JSON.stringify(dry.summary));
+
+        const chained = await XBLK.agent.blockUsers(pageExport, { dryRun: true, toast: false, skipAlready: false });
+        check('批量：可以直接喂 exportComments() 的结果',
+          JSON.stringify(chained.handles) === JSON.stringify(pageExport.handles),
+          JSON.stringify(chained.handles.slice(0, 5)));
+
+        const agentCalls = [];
+        XBLK.api.block = async (handle) => {
+          agentCalls.push(handle);
+          return { ok: true, via: 'rest', message: '' };
+        };
+        const realBatch = await XBLK.agent.blockUsers(['carol', 'dave'], {
+          gapMs: 0,
+          toast: false,
+          skipAlready: false
+        });
+        check('批量：真实执行调用 api.block', JSON.stringify(agentCalls) === '["carol","dave"]',
+          JSON.stringify(agentCalls));
+        check('批量：成功数正确', realBatch.summary.succeeded === 2, JSON.stringify(realBatch.summary));
+        check('批量：成功后本地状态同步',
+          XBLK.host.isBlocked('carol') && XBLK.host.isBlocked('dave'));
+
+        let limitedCalls = 0;
+        XBLK.api.block = async () => {
+          limitedCalls += 1;
+          return { ok: false, message: '被 X 限流了（429），过几分钟再试' };
+        };
+        const rateLimited = await XBLK.agent.blockUsers(['limit1', 'limit2'], {
+          gapMs: 0,
+          toast: false,
+          skipAlready: false
+        });
+        check('批量：429 时停止后续请求', limitedCalls === 1 && rateLimited.summary.stopped === 'rate-limit',
+          JSON.stringify({ limitedCalls, summary: rateLimited.summary }));
+
+        let refused = '';
+        try {
+          await XBLK.agent.blockCommenters({ dryRun: true, toast: false, gapMs: 0 });
+        } catch (err) {
+          refused = err && err.message;
+        }
+        check('一步到位：非详情页默认拒绝，避免误伤时间线', /帖子详情页/.test(refused), refused);
+
+        const oneShot = await XBLK.agent.blockCommenters({
+          dryRun: true,
+          toast: false,
+          gapMs: 0,
+          allowPage: true
+        });
+        check('一步到位：导出 + 批量演练返回统计',
+          oneShot.export.exported > 0 && Array.isArray(oneShot.handles) && oneShot.dryRun === true,
+          JSON.stringify(oneShot.export));
+
+        check('页面接口 XQB 已注入', Boolean(window.XQB && window.XQB.__xqb));
+        const xqbStatus = await window.XQB.status();
+        check('XQB.status() 能返回凭据状态', xqbStatus && xqbStatus.ok === true && Boolean(xqbStatus.creds),
+          JSON.stringify(xqbStatus && xqbStatus.creds));
+        const xqbExport = await window.XQB.exportComments({ maxComments: 1 });
+        check('XQB.exportComments() 跨 world 调用成功', xqbExport.comments.length === 1,
+          String(xqbExport.comments.length));
+        const xqbHelp = await window.XQB.help();
+        check('XQB.help() 带用法说明', /exportComments/.test(xqbHelp) && /blockUsers/.test(xqbHelp));
+
+        const failed = results.filter((r) => !r.pass);
+        document.getElementById('result').textContent =
+          results.map((r) => (r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.extra ? '  [' + r.extra + ']' : '')).join('\n') +
+          '\n\n' + (failed.length ? failed.length + ' 项失败' : '全部通过');
+        window.__TEST_RESULT = { total: results.length, failed: failed.length, results };
+      })().catch((err) => {
+        window.__TEST_RESULT = { error: String(err) };
+        document.getElementById('result').textContent = 'ERROR ' + err;
+      });
+    </script>
+  </body>
+</html>
+
+
+
+
+
+

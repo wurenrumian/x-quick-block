@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>X 一键屏蔽 — 布局 / 虚拟列表压力测试</title>
+    <link rel="stylesheet" href="../src/content/block.css" />
+    <style>
+      body { font: 13px system-ui, sans-serif; padding: 16px; background: #fff; color: #0f1419; }
+      h1 { font-size: 16px; }
+      h2 { font-size: 14px; margin: 20px 0 8px; }
+      p.note { color: #536471; margin: 4px 0 12px; }
+
+      /* 尽量贴近 X 2026 新布局：一行里放名字、handle、时间、···，整行 min-width:0 */
+      .card {
+        width: 600px;
+        border-bottom: 1px solid #eff3f4;
+        padding: 12px 16px;
+        box-sizing: border-box;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+        line-height: 20px;
+      }
+      .head .name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 700;
+        text-decoration: none;
+        color: inherit;
+      }
+      .head .handle, .head time { color: #536471; white-space: nowrap; text-decoration: none; }
+      .head .more {
+        margin-left: auto;
+        flex: none;
+        border: 0;
+        background: transparent;
+        color: #536471;
+        cursor: pointer;
+      }
+      /* 变体 2：名字 + handle 先包进一个 min-w-0 容器，再和 ··· 并排 */
+      .namerow {
+        display: flex;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .body { margin-top: 4px; white-space: pre-wrap; }
+      .card--narrow { width: 360px; }
+      /* 截图里的情况：作者行是纵向排列 */
+      .head--column {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+      }
+      .head--column .more { margin-left: 0; }
+
+      /* 虚拟列表：绝对定位 li + translateY，和 X 一样 */
+      .vlist {
+        position: relative;
+        width: 600px;
+        height: 360px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        overflow: hidden;
+        border: 1px solid #cfd9de;
+        border-radius: 8px;
+      }
+      .vlist > li {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+      }
+      /* li 本身不写高度：文章被 display:none 后 li 会真的变成 0 高，和 X 一样 */
+      .vlist article { padding: 8px 12px; border-bottom: 1px solid #eff3f4; }
+      .vlist .head { overflow: visible; }
+
+      #result {
+        white-space: pre-wrap;
+        font-family: ui-monospace, monospace;
+        background: #f7f9f9;
+        padding: 12px;
+        border-radius: 8px;
+        margin-top: 20px;
+      }
+      .bad { color: #cf202f; }
+      .good { color: #00754b; }
+    </style>
+  </head>
+  <body>
+    <h1>压力测试：按钮布局 + 虚拟列表</h1>
+    <p class="note">第 1 部分检查按钮会不会压到「···」或被卡片裁掉；第 2 部分模拟 X 在滚动时自己重写 translateY，看插件会不会和它打架。</p>
+
+    <h2>1A. 名字 / handle 直接是行内兄弟（600px 宽）</h2>
+    <article class="card" id="h1">
+      <div class="head">
+        <a href="/verylonguser" class="name">A Very Long Display Name That Keeps Going</a>
+        <a href="/verylonguser" class="handle">@verylonguser</a>
+        <span>·</span><time>2h</time>
+        <button class="more" type="button" aria-label="更多">···</button>
+      </div>
+      <div class="body" dir="auto" lang="en">english body</div>
+    </article>
+
+    <h2>1B. 名字 + handle 包在 min-w-0 容器里（600px 宽）</h2>
+    <article class="card" id="h2">
+      <div class="head">
+        <div class="namerow">
+          <a href="/anotherlongname" class="name">Another Quite Long Display Name</a>
+          <a href="/anotherlongname" class="handle">@anotherlongname</a>
+        </div>
+        <span>·</span><time>5h</time>
+        <button class="more" type="button" aria-label="更多">···</button>
+      </div>
+      <div class="body" dir="auto" lang="en">english body</div>
+    </article>
+
+    <h2>1C. 同样的结构，但卡片只有 360px 宽</h2>
+    <article class="card card--narrow" id="h3">
+      <div class="head">
+        <a href="/verylonguser" class="name">A Very Long Display Name That Keeps Going</a>
+        <a href="/verylonguser" class="handle">@verylonguser</a>
+        <span>·</span><time>2h</time>
+        <button class="more" type="button" aria-label="更多">···</button>
+      </div>
+      <div class="body" dir="auto" lang="en">english body</div>
+    </article>
+
+    <h2>1D. 名字 / handle 上下堆叠（窄卡片）</h2>
+    <article class="card card--narrow" id="h4">
+      <div class="head head--column">
+        <a href="/rustallin" class="name">Rust all in Tsla</a>
+        <a href="/rustallin" class="handle">@Rustallintsls</a>
+        <span>·</span><time>2h</time>
+        <button class="more" type="button" aria-label="更多">···</button>
+      </div>
+      <div class="body" dir="auto" lang="zh">中文正文</div>
+    </article>
+
+    <h2>2. 虚拟列表：X 自己重写 translateY 时会不会跳</h2>
+    <p class="note">第 3 条是日语帖，加载时会被语言过滤藏起来；随后模拟 X 在滚动时按自己的模型重写所有 li 的 translateY。</p>
+    <ul class="vlist" id="vlist"></ul>
+
+    <pre id="result">running…</pre>
+
+    <script>
+      window.chrome = {
+        storage: {
+          local: {
+            get: async () => window.__stubBag || {},
+            set: async (patch) => {
+              window.__stubWrites = Object.assign(window.__stubWrites || {}, patch);
+            }
+          },
+          onChanged: {
+            addListener(fn) {
+              window.__stubOnChanged = fn;
+            }
+          }
+        },
+        runtime: { onMessage: { addListener() {} }, lastError: null }
+      };
+      /* 加载时就打开日语过滤，让第 3 条一上来就被藏 */
+      window.__stubBag = {
+        'xqb.settings': {
+          enabled: true,
+          confirm: false,
+          langFilter: { enabled: true, langs: ['ja'] }
+        }
+      };
+    </script>
+    <script src="../src/content/creds.js"></script>
+    <script src="../src/content/api.js"></script>
+    <script src="../src/content/lang.js"></script>
+    <script src="../src/content/ui.js"></script>
+    <script src="../src/content/main.js"></script>
+
+    <script>
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const results = [];
+      const check = (name, pass, extra) => results.push({ name, pass: Boolean(pass), extra: extra || '' });
+      const round = (n) => Math.round(n * 10) / 10;
+
+      /* ---------------- 1. 按钮布局 ---------------- */
+      function rectOf(el) {
+        const r = el.getBoundingClientRect();
+        return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height };
+      }
+      function overlapX(a, b) {
+        return Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l));
+      }
+      function overlapY(a, b) {
+        return Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      }
+      /* 只有横向、纵向都相交才算真的压住 */
+      function overlaps(a, b) {
+        return overlapX(a, b) > 0 && overlapY(a, b) > 0 ? overlapX(a, b) : 0;
+      }
+      /* 被最近一个 overflow:hidden 祖先裁掉多少 */
+      function clippedRight(el) {
+        let node = el.parentElement;
+        let limit = Infinity;
+        while (node && node !== document.body) {
+          const st = getComputedStyle(node);
+          if (st.overflow !== 'visible' || st.overflowX !== 'visible') {
+            limit = Math.min(limit, node.getBoundingClientRect().right);
+          }
+          node = node.parentElement;
+        }
+        return limit;
+      }
+      function fitOf(el, more) {
+        if (!el) return null;
+        const r = rectOf(el);
+        const clip = clippedRight(el);
+        return {
+          ...r,
+          clipRight: round(Math.max(0, r.r - clip)),
+          overlapMore: more ? round(overlaps(r, rectOf(more))) : 0,
+          visibleW: round(Math.max(0, Math.min(r.r, clip) - r.l))
+        };
+      }
+      function inspectCard(id) {
+        const card = document.getElementById(id);
+        const more = card.querySelector('.more');
+        const nameEl = (card.querySelector('.xqb-btn') || {}).parentElement;
+        return {
+          id,
+          block: fitOf(card.querySelector('.xqb-btn'), more),
+          mute: fitOf(card.querySelector('.xqb-mute'), more),
+          lang: fitOf(card.querySelector('.xqb-lang'), more),
+          more: more ? rectOf(more) : null,
+          nameEl: nameEl ? nameEl.className || nameEl.tagName : '',
+          nameElOverflow: nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 0,
+          cardRight: card.getBoundingClientRect().right
+        };
+      }
+
+      /* ---------------- 2. 虚拟列表 ---------------- */
+      const AUTHORS = [
+        ['aiko', 'en', 92], ['ben', 'en', 128], ['chika', 'ja', 104],
+        ['dmitri', 'en', 136], ['emma', 'en', 112], ['farid', 'en', 148]
+      ];
+      const vlist = document.getElementById('vlist');
+      const lis = [];
+      AUTHORS.forEach(([who, code, h], i) => {
+        const li = document.createElement('li');
+        li.setAttribute('style', 'position:absolute;top:0;left:0;right:0');
+        li.innerHTML =
+          '<article id="v' + i + '" style="min-height:' + h + 'px">' +
+          '<div class="head"><a class="name" href="/' + who + '">' + who + '</a>' +
+          '<a class="handle" href="/' + who + '">@' + who + '</a>' +
+          '<span>·</span><time>1h</time></div>' +
+          '<div class="body" dir="auto" lang="' + code + '">post ' + who + '</div>' +
+          '</article>';
+        vlist.appendChild(li);
+        lis.push(li);
+      });
+      /* X 记的高度就是实际渲染高度；先量再写位移 */
+      const SIZES = lis.map((li) => Math.round(li.getBoundingClientRect().height));
+
+      /* X 的模型：只认自己记下的高度，不知道插件藏了谁 */
+      function xLayout() {
+        let y = 0;
+        for (let i = 0; i < lis.length; i += 1) {
+          lis[i].style.transform = 'translateY(' + y + 'px)';
+          y += SIZES[i];
+        }
+      }
+      xLayout();
+
+      function tops() {
+        return lis.map((li) => round(li.getBoundingClientRect().top));
+      }
+      function overlaps() {
+        const out = [];
+        for (let i = 0; i < lis.length - 1; i += 1) {
+          const a = lis[i].getBoundingClientRect();
+          const b = lis[i + 1].getBoundingClientRect();
+          if (a.bottom > b.top + 1) out.push([i, i + 1, round(a.bottom - b.top)]);
+        }
+        return out;
+      }
+      function gaps() {
+        const out = [];
+        for (let i = 0; i < lis.length - 1; i += 1) {
+          const a = lis[i].getBoundingClientRect();
+          const b = lis[i + 1].getBoundingClientRect();
+          if (b.top - a.bottom > 1) out.push([i, i + 1, round(b.top - a.bottom)]);
+        }
+        return out;
+      }
+
+      (async () => {
+        await sleep(400);
+
+        /* ---------- 1. 布局 ---------- */
+        const cards = ['h1', 'h2', 'h3', 'h4'].map(inspectCard);
+        window.__LAYOUT = cards;
+        for (const c of cards) {
+          check(c.id + '：注入了屏蔽按钮', Boolean(c.block));
+          check(c.id + '：注入了静音按钮', Boolean(c.mute));
+          check(c.id + '：屏蔽按钮没有被右边缘裁掉', c.block && c.block.clipRight < 1, c.block ? 'clip ' + c.block.clipRight + 'px' : 'no btn');
+          check(c.id + '：静音按钮没有被右边缘裁掉', c.mute && c.mute.clipRight < 1, c.mute ? 'clip ' + c.mute.clipRight + 'px' : 'no btn');
+          check(c.id + '：语言按钮没有被右边缘裁掉', c.lang && c.lang.clipRight < 1, c.lang ? 'clip ' + c.lang.clipRight + 'px' : 'no btn');
+          check(
+            c.id + '：三个按钮都没有压住「···」',
+            [c.block, c.mute, c.lang].every((x) => !x || x.overlapMore < 1),
+            JSON.stringify([c.block, c.mute, c.lang].map((x) => x && x.overlapMore))
+          );
+          const tops = [c.block, c.mute, c.lang].filter(Boolean).map((x) => x.t);
+          check(
+            c.id + '：三个按钮在同一行',
+            tops.length === 3 && Math.max(...tops) - Math.min(...tops) <= 2,
+            JSON.stringify(tops)
+          );
+        }
+
+        /* ---------- 2. 虚拟列表 ---------- */
+        const hidden = lis.map((li) => Boolean(li.querySelector('.xqb-lang-hidden')));
+        check('第 3 条日语帖被语言过滤藏起来', hidden[2], JSON.stringify(hidden));
+
+        await sleep(300); /* 等插件的 squeeze */
+        const settled = tops();
+        window.__AFTER_SQUEEZE = { tops: settled, overlaps: overlaps(), gaps: gaps() };
+        check('藏掉之后没有帖子互相重叠', overlaps().length === 0, JSON.stringify(overlaps()));
+        check('藏掉之后没有留下大段空白', gaps().length === 0, JSON.stringify(gaps()));
+
+        /* 模拟 X 在滚动时按自己的模型重写所有 li */
+        xLayout();
+        const justAfterX = tops();
+        await sleep(250); /* 留出重排时间；插件不监听 scroll，偏移应该原样保留 */
+        const afterFix = tops();
+
+        window.__X_WRITE = { settled, justAfterX, afterFix };
+        const maxSnap = Math.max(...settled.map((t, i) => Math.abs(justAfterX[i] - t)));
+        const maxBack = Math.max(...settled.map((t, i) => Math.abs(afterFix[i] - t)));
+        check('X 重写 translateY 后，页面没有瞬移', maxSnap < 2, maxSnap + 'px');
+        check('插件修正后回到原位，没有二次瞬移', maxBack < 2, maxBack + 'px');
+        check('两轮之后仍然没有重叠', overlaps().length === 0, JSON.stringify(overlaps()));
+
+        const failed = results.filter((r) => !r.pass);
+        window.__STRESS_RESULT = {
+          total: results.length,
+          failed: failed.length,
+          results,
+          layout: cards,
+          xWrite: window.__X_WRITE
+        };
+        document.getElementById('result').textContent =
+          results.map((r) => (r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.extra ? '  [' + r.extra + ']' : '')).join('\n') +
+          '\n\n' + (failed.length ? failed.length + ' 项失败' : '全部通过') +
+          '\n\n布局: ' + JSON.stringify(cards, null, 1) +
+          '\n\nX 重写位移: ' + JSON.stringify(window.__X_WRITE);
+      })().catch((err) => {
+        window.__STRESS_RESULT = { error: String(err) };
+        document.getElementById('result').textContent = 'ERROR ' + err;
+      });
+
+      /* 模拟用户滚动：X 会按自己的模型重写位移（插件不再监听 scroll） */
+      window.addEventListener(
+        'scroll',
+        () => {
+          xLayout();
+        },
+        { passive: true }
+      );
+    </script>
+  </body>
+</html>
+
+
+
+

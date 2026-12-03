@@ -1,0 +1,8 @@
+# ./tmp —— 过程性记忆，默认不进版本库（整个目录）
+/tmp/
+
+# 系统 / 编辑器杂项
+.DS_Store
+Thumbs.db
+desktop.ini
+node_modules/

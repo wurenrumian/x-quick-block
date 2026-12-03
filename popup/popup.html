@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>X 一键屏蔽</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="head">
+      <div class="brand">
+        <img class="logo" src="../icons/icon48.png" alt="" width="28" height="28" />
+        <div class="brand-text">
+          <h1>X 一键屏蔽</h1>
+          <p id="status" class="status status--idle">检测中…</p>
+        </div>
+      </div>
+    </header>
+
+    <section class="card">
+      <label class="row">
+        <span class="row-text">
+          <strong>显示屏蔽按钮</strong>
+          <small>悬停在帖子、评论、用户卡片上时出现</small>
+        </span>
+        <input id="enabled" class="switch" type="checkbox" />
+      </label>
+      <label class="row">
+        <span class="row-text">
+          <strong>点击后二次确认</strong>
+          <small>关掉时点一下就屏蔽，误点用底部提示条撤销</small>
+        </span>
+        <input id="confirm" class="switch" type="checkbox" />
+      </label>
+    </section>
+
+    <section class="card">
+      <label class="row">
+        <span class="row-text">
+          <strong>按语言隐藏帖子</strong>
+          <small>只收起，不拉黑：按原文语言判断，命中就自动从页面消失（自动翻译也按原文算）</small>
+        </span>
+        <input id="langEnabled" class="switch" type="checkbox" />
+      </label>
+      <div class="langs">
+        <div class="langs-head">
+          <span class="langs-title">要隐藏的语言</span>
+          <span id="langStat" class="langs-stat"></span>
+        </div>
+        <div id="langChips" class="chips" role="group" aria-label="要隐藏的语言"></div>
+        <form id="langForm" class="lang-add">
+          <input
+            id="langInput"
+            class="lang-input"
+            type="text"
+            maxlength="12"
+            placeholder="其他语言代码，如 uk / yue"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="link" type="submit">添加</button>
+        </form>
+        <p id="langHint" class="lang-hint">
+          语言由 X 标注：已翻译的帖子按原文语言判断，认不出原文的不隐藏；图片/视频帖没有正文，不参与过滤。
+        </p>
+      </div>
+    </section>
+
+    <section class="card card--list">
+      <div class="list-head">
+        <h2>最近操作</h2>
+        <button id="clear" class="link" type="button">清空</button>
+      </div>
+      <ul id="history" class="history">
+        <li class="empty">还没有记录</li>
+      </ul>
+    </section>
+
+    <footer class="foot">
+      <p>
+        屏蔽请求在 x.com 页面内用你自己的登录态发出，等于替你点了「屏蔽」。数据只存在本机。
+      </p>
+      <p id="creds" class="creds"></p>
+    </footer>
+
+    <script src="../src/content/lang.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

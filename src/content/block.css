@@ -1,0 +1,283 @@
+/* X 一键屏蔽 — 注入样式
+ * 全部挂在 .xqb- 前缀下，不碰 X 自己的类名。
+ * 主题跟随系统深浅色，只用中性灰 + 一个红色强调色。
+ */
+
+/* 三个按钮的容器：作者行是横向、纵向还是普通块级，都保持一行 */
+.xqb-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+}
+
+.xqb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(207, 32, 47, 0.55);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(207, 32, 47);
+  cursor: pointer;
+  /* 默认就渲染出来，不靠悬停触发 */
+  opacity: 1;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xqb-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: block;
+}
+
+/* 屏蔽按钮是纯图标：图标稍大一点；二次确认时换成对勾 */
+.xqb-btn .xqb-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.xqb-btn .xqb-icon-check {
+  display: none;
+}
+
+.xqb-btn[data-state="armed"] .xqb-icon-slash {
+  display: none;
+}
+
+.xqb-btn[data-state="armed"] .xqb-icon-check {
+  display: block;
+}
+
+.xqb-btn:hover {
+  background: rgba(207, 32, 47, 0.1);
+}
+
+.xqb-btn:active {
+  background: rgba(207, 32, 47, 0.18);
+}
+
+.xqb-btn[data-state="armed"] {
+  background: rgb(207, 32, 47);
+  border-color: rgb(207, 32, 47);
+  color: #fff;
+}
+
+.xqb-btn[data-state="working"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.xqb-btn[data-state="done"] {
+  border-color: transparent;
+  background: rgba(120, 120, 120, 0.14);
+  color: rgb(113, 118, 123);
+  cursor: default;
+}
+
+/* ---------------- 静音按钮 ---------------- */
+
+/* 图标胶囊：和屏蔽按钮同排，但只有 20px 宽，尽量少占作者行 */
+.xqb-mute {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(83, 100, 113, 0.45);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(83, 100, 113);
+  cursor: pointer;
+  /* 默认可见 */
+  opacity: 1;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xqb-mute .xqb-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.xqb-mute:hover {
+  background: rgba(83, 100, 113, 0.12);
+}
+
+.xqb-mute:active {
+  background: rgba(83, 100, 113, 0.2);
+}
+
+.xqb-mute[data-state="working"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.xqb-mute[data-state="done"] {
+  border-color: transparent;
+  background: rgba(120, 120, 120, 0.14);
+  color: rgb(113, 118, 123);
+  cursor: default;
+}
+
+/* 屏蔽后先隐藏该用户本条内容，X 自己刷新时也会消失 */
+[data-xqb-card].xqb-hidden {
+  display: none !important;
+}
+
+/* 新布局的每条帖子外面还套着一层 role="link" 的单元格（带内边距），
+   只藏 article 会留下一条空白，所以连外壳一起藏；
+   转帖是「外壳 article > 真正的帖子 article」，外壳也要一起藏 */
+[role="link"]:has(article.xqb-hidden),
+[role="link"]:has(article.xqb-lang-hidden),
+article:has(article.xqb-hidden),
+article:has(article.xqb-lang-hidden) {
+  display: none !important;
+}
+
+/* ---------------- 语言过滤 ---------------- */
+
+/* X 标注为被过滤语言的帖子/回复在页面上收起（只是本地隐藏，不是拉黑） */
+[data-xqb-lang].xqb-lang-hidden {
+  display: none !important;
+}
+
+/* 语言标记：和屏蔽按钮同排，中性灰，纯展示、不可点（设置只在弹窗里改） */
+.xqb-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid rgba(83, 100, 113, 0.45);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(83, 100, 113);
+  font: 500 11px/1 system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  cursor: default;
+  opacity: 1;
+  transform: translateY(-0.5px);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------- 底部提示条 ---------------- */
+
+.xqb-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.xqb-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 460px);
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(15, 20, 25, 0.92);
+  color: #fff;
+  font: 500 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.xqb-toast--in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.xqb-toast--error {
+  background: rgba(120, 12, 20, 0.94);
+}
+
+.xqb-toast-action {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.xqb-toast-action:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* 扩展被关掉时按钮也不该出现 */
+html[data-xqb-enabled="0"] .xqb-btn,
+html[data-xqb-enabled="0"] .xqb-mute,
+html[data-xqb-enabled="0"] .xqb-lang {
+  display: none !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .xqb-btn {
+    color: rgb(244, 64, 79);
+    border-color: rgba(244, 64, 79, 0.5);
+  }
+  .xqb-btn:hover {
+    background: rgba(244, 64, 79, 0.14);
+  }
+  .xqb-btn[data-state="armed"] {
+    background: rgb(207, 32, 47);
+    border-color: rgb(207, 32, 47);
+    color: #fff;
+  }
+  .xqb-btn[data-state="done"] {
+    background: rgba(160, 160, 160, 0.16);
+    color: rgb(139, 152, 165);
+  }
+  .xqb-mute {
+    color: rgb(139, 152, 165);
+    border-color: rgba(139, 152, 165, 0.45);
+  }
+  .xqb-mute:hover {
+    background: rgba(139, 152, 165, 0.16);
+  }
+  .xqb-mute[data-state="done"] {
+    background: rgba(160, 160, 160, 0.16);
+    color: rgb(139, 152, 165);
+  }
+  .xqb-lang {
+    color: rgb(139, 152, 165);
+    border-color: rgba(139, 152, 165, 0.45);
+  }
+  .xqb-toast {
+    background: rgba(239, 243, 244, 0.95);
+    color: rgb(15, 20, 25);
+  }
+  .xqb-toast-action {
+    border-color: rgba(15, 20, 25, 0.3);
+    color: rgb(15, 20, 25);
+  }
+}

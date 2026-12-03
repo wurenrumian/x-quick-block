@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "X 一键屏蔽（Quick Block for X）",
+  "version": "1.4.0",
+  "description": "在 X（Twitter）的帖子和评论里点一下就拉黑或静音该用户，还能按语言自动收起不想看的帖子和回复。",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "host_permissions": ["*://x.com/*", "*://twitter.com/*"],
+  "action": {
+    "default_title": "X 一键屏蔽",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://x.com/*", "*://twitter.com/*"],
+      "js": ["src/hook.main.js", "src/page.api.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://x.com/*", "*://twitter.com/*"],
+      "js": [
+        "src/content/creds.js",
+        "src/content/api.js",
+        "src/content/lang.js",
+        "src/content/ui.js",
+        "src/content/main.js",
+        "src/content/agent.js"
+      ],
+      "css": ["src/content/block.css"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ]
+}
+
+
+
+
