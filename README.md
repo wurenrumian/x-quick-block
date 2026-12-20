@@ -8,7 +8,7 @@
 
 Chrome / Edge 的 Manifest V3 扩展，无需构建，直接加载。
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 ## 功能
 
@@ -113,4 +113,4 @@ x-quick-block/
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0 (MIT + NO CLAUDE)](LICENSE)
