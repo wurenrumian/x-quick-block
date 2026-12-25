@@ -120,6 +120,24 @@ h2 {
   border-top: 1px solid var(--line);
 }
 
+.gif-format {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+
+.gif-format--off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.gif-format-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .row-text {
   flex: 1;
   min-width: 0;

@@ -76,6 +76,14 @@ X 的新布局是 `ul` + 绝对定位的 `li` + `translateY`。藏掉一条后�
 
 回复页里一条列表项可能同时装着上下文父帖和主帖。主帖被藏后 X 会把整条当 0 高，插件按实际渲染高度兜底，保证后面的帖子不压到父帖。
 
+## 权限与 GIF 下载
+
+X 上的 GIF 实际以无声循环 MP4 存放在 `video.twimg.com/tweet_video/<id>.mp4`，封面图在 `pbs.twimg.com/tweet_video_thumb/<id>`。
+
+- **识别**：优先读 `<video>` / `<source>` 里的 `tweet_video/*.mp4`，其次按 `poster` / 懒加载 `<img>` 里的 `tweet_video_thumb/<id>` 映射到 MP4，最后用 `hook.main.js` 从 `/i/api/` 响应里被动抄到的 `animated_gif` 映射兜底（覆盖 `blob:` 视频）。主帖和引用推文里的 GIF 都会在画面右上角挂 `.xqb-gif-btn`。
+- **拉取**：`src/background.js` 仅白名单代拉 `video.twimg.com` / `pbs.twimg.com`（`credentials: 'omit'`），避开内容脚本 CORS 限制，不访问第三方。
+- **纯本地转码**：`src/content/gif-encoder.js` 在本地把 MP4 解帧后通过 Median-Cut 255 色量化、4×4 Bayer 有序抖动、帧间脏矩形透明优化和标准 GIF89a LZW 压缩生成真 `.gif`；弹窗里可随时切回原始 `.mp4`。
+
 ## 状态与同步
 
 - 设置、最近操作、凭据都存在 `chrome.storage.local`。

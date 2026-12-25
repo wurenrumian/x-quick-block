@@ -6,6 +6,50 @@
   </head>
   <body>
     <pre id="result">running…</pre>
+    <script>
+      /* 模拟一个带 animated_gif 的 /i/api/graphql 响应，供 hook.main.js 抄下 mp4 映射 */
+      const realFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.indexOf('/i/api/graphql/QID_GIF/TweetDetail') !== -1) {
+          const payload = {
+            data: {
+              tweetResult: {
+                result: {
+                  rest_id: '777888999',
+                  legacy: {
+                    extended_entities: {
+                      media: [
+                        {
+                          type: 'animated_gif',
+                          media_url_https: 'https://pbs.twimg.com/tweet_video_thumb/HookGif123.jpg',
+                          video_info: {
+                            variants: [
+                              {
+                                bitrate: 0,
+                                content_type: 'video/mp4',
+                                url: 'https://video.twimg.com/tweet_video/HookGif123.mp4'
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          };
+          return Promise.resolve(
+            new Response(JSON.stringify(payload), {
+              status: 200,
+              headers: { 'content-type': 'application/json' }
+            })
+          );
+        }
+        return realFetch(input, init);
+      };
+    </script>
     <script src="../src/hook.main.js"></script>
     <script>
       /* hook.main.js 在 MAIN world 拦截 fetch / XHR，这里扮演「X 自己的代码」发两条请求 */
@@ -46,6 +90,12 @@
           body: 'screen_name=alice'
         }).catch(() => {});
 
+        /* 含 animated_gif 的 GraphQL 响应：应顺手抄下 gif-media 映射 */
+        await fetch('/i/api/graphql/QID_GIF/TweetDetail?variables=%7B%7D', {
+          method: 'GET',
+          headers: { authorization: 'Bearer TOKEN_G', 'x-csrf-token': 'CSRF_G' }
+        }).catch(() => {});
+
         await new Promise((r) => setTimeout(r, 400));
 
         const results = [];
@@ -53,6 +103,7 @@
 
         const auths = got.filter((m) => m.kind === 'headers').map((m) => m.payload.authorization);
         const tpls = got.filter((m) => m.kind === 'template').map((m) => m.payload);
+        const gifs = got.filter((m) => m.kind === 'gif-media').flatMap((m) => m.payload || []);
 
         ok('抄到 fetch 的 authorization', auths.includes('Bearer TOKEN_A'), auths.join(','));
         ok('抄到 XHR 的 authorization', auths.includes('Bearer TOKEN_B'), auths.join(','));
@@ -63,6 +114,9 @@
         ok('模板带上 transaction id', tpls.some((t) => t.op === 'BlockUser' && t.headers.transactionId === 'TX_A'));
         ok('MuteUser 模板也带 transaction id', tpls.some((t) => t.op === 'MuteUser' && t.headers.transactionId === 'TX_D'));
         ok('普通接口不产出模板', tpls.length === 3, 'count=' + tpls.length);
+        ok('从 GraphQL 响应抄到 animated_gif 映射',
+          gifs.some((g) => g.mp4 === 'https://video.twimg.com/tweet_video/HookGif123.mp4' && g.thumbId === 'HookGif123' && g.statusId === '777888999'),
+          JSON.stringify(gifs));
 
         const failed = results.filter((r) => !r.pass);
         document.getElementById('result').textContent =

@@ -373,6 +373,8 @@
     <script src="../src/content/creds.js"></script>
     <script src="../src/content/api.js"></script>
     <script src="../src/content/lang.js"></script>
+    <script src="../src/content/gif-encoder.js"></script>
+    <script src="../src/content/gif.js"></script>
     <script src="../src/content/ui.js"></script>
     <script src="../src/content/main.js"></script>
     <script src="../src/content/agent.js"></script>
@@ -952,6 +954,220 @@
           String(xqbExport.comments.length));
         const xqbHelp = await window.XQB.help();
         check('XQB.help() 带用法说明', /exportComments/.test(xqbHelp) && /blockUsers/.test(xqbHelp));
+
+        /* ---------- GIF 编码器 + DOM 识别 + 下载 ---------- */
+        check('GIF 编码模块已加载', Boolean(XBLK.gifEncoder && XBLK.gifEncoder.encode));
+        check('GIF 下载模块已加载', Boolean(XBLK.gif && XBLK.gif.scan));
+
+        /* 1. 真实 GIF89a 编码 + 浏览器 <img> 原生解码验色 */
+        const makeSolid = (w, h, r, g, b) => {
+          const buf = new Uint8ClampedArray(w * h * 4);
+          for (let i = 0; i < w * h; i += 1) {
+            buf[i * 4] = r;
+            buf[i * 4 + 1] = g;
+            buf[i * 4 + 2] = b;
+            buf[i * 4 + 3] = 255;
+          }
+          return buf;
+        };
+        const fRed = makeSolid(32, 24, 240, 24, 24);
+        const fBlue = makeSolid(32, 24, 24, 60, 240);
+        const gifBytes = await XBLK.gifEncoder.encode(
+          [
+            { rgba: fRed, delayMs: 80 },
+            { rgba: fRed, delayMs: 80 }, // 重复帧应被合并
+            { rgba: fBlue, delayMs: 80 }
+          ],
+          32,
+          24
+        );
+        const hdr = String.fromCharCode(...gifBytes.slice(0, 6));
+        const hasNetscape = new TextDecoder('latin1').decode(gifBytes).indexOf('NETSCAPE2.0') !== -1;
+        check('GIF 编码输出标准 GIF89a 文件头', hdr === 'GIF89a', hdr);
+        check('GIF 编码包含 NETSCAPE2.0 循环块', hasNetscape);
+        check('GIF 编码以 0x3B 结尾', gifBytes[gifBytes.length - 1] === 0x3b, String(gifBytes[gifBytes.length - 1]));
+
+        const decodedImg = await new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(new Blob([gifBytes], { type: 'image/gif' }));
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+          };
+          img.onerror = (e) => {
+            URL.revokeObjectURL(url);
+            reject(e);
+          };
+          img.src = url;
+        });
+        check('Chrome 原生解码生成的 GIF 尺寸正确',
+          decodedImg.naturalWidth === 32 && decodedImg.naturalHeight === 24,
+          decodedImg.naturalWidth + 'x' + decodedImg.naturalHeight);
+        const verifyCanvas = document.createElement('canvas');
+        verifyCanvas.width = 32;
+        verifyCanvas.height = 24;
+        const vctx = verifyCanvas.getContext('2d');
+        vctx.drawImage(decodedImg, 0, 0);
+        const px = vctx.getImageData(16, 12, 1, 1).data;
+        check('Chrome 解码首帧颜色还原正确', px[0] > 190 && px[1] < 80 && px[2] < 80, Array.from(px).join(','));
+
+        /* 1b. 多色渐变 + 局部变动多帧：覆盖 LZW 位宽切换（9->10->11bit）与脏矩形透明优化 */
+        const makeGradFrame = (w, h, shift) => {
+          const buf = new Uint8ClampedArray(w * h * 4);
+          for (let y = 0; y < h; y += 1) {
+            for (let x = 0; x < w; x += 1) {
+              const p = (y * w + x) * 4;
+              const moving = x >= 20 && x < 50 && y >= 15 && y < 45;
+              buf[p] = moving ? (x * 5 + shift * 40) & 255 : (x * 3) & 255;
+              buf[p + 1] = moving ? (y * 4 + shift * 30) & 255 : (y * 4) & 255;
+              buf[p + 2] = ((x + y) * 2) & 255;
+              buf[p + 3] = 255;
+            }
+          }
+          return buf;
+        };
+        const gradFrames = [0, 1, 2, 3, 4].map((k) => ({ rgba: makeGradFrame(80, 60, k), delayMs: 67 }));
+        const gradGif = await XBLK.gifEncoder.encode(gradFrames, 80, 60);
+        const gradImg = await new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(new Blob([gradGif], { type: 'image/gif' }));
+          const img = new Image();
+          img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+          img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+          img.src = url;
+        });
+        check('多色渐变多帧 GIF（含 LZW 位宽切换与脏矩形）Chrome 解码成功',
+          gradImg.naturalWidth === 80 && gradImg.naturalHeight === 60 && gradGif.length > 800,
+          gradImg.naturalWidth + 'x' + gradImg.naturalHeight + ' ' + gradGif.length + 'B');
+
+        /* 2. DOM 识别：直连 video / poster 映射 / 懒加载 img / GraphQL blob / 引用推文 / 排除普通视频 */
+        const gifWrap = document.createElement('div');
+        gifWrap.id = 'gif-fixtures';
+        gifWrap.innerHTML =
+          '<article id="g1">' +
+            '<div class="row"><a href="/gifuser"><span>GifUser</span></a><a href="/gifuser"><span>@gifuser</span></a><a href="/gifuser/status/9001"><time>1m</time></a></div>' +
+            '<div class="media-box" style="position:relative;width:200px;height:120px">' +
+              '<video loop muted src="https://video.twimg.com/tweet_video/DirectGif1.mp4"></video>' +
+            '</div>' +
+          '</article>' +
+          '<article id="g2">' +
+            '<div class="row"><a href="/posteruser"><span>PosterUser</span></a><a href="/posteruser"><span>@posteruser</span></a><a href="/posteruser/status/9002"><time>2m</time></a></div>' +
+            '<div data-testid="videoPlayer" style="position:relative;width:200px;height:120px">' +
+              '<video loop muted src="blob:https://x.com/fake-blob-1" poster="https://pbs.twimg.com/tweet_video_thumb/PosterGif2.jpg"></video>' +
+            '</div>' +
+          '</article>' +
+          '<article id="g3">' +
+            '<div class="row"><a href="/thumbuser"><span>ThumbUser</span></a><a href="/thumbuser"><span>@thumbuser</span></a></div>' +
+            '<div style="position:relative;width:200px;height:120px">' +
+              '<img src="https://pbs.twimg.com/tweet_video_thumb/LazyGif3.jpg" alt="gif">' +
+            '</div>' +
+          '</article>' +
+          '<article id="g4">' +
+            '<div class="row"><a href="/gqluser"><span>GqlUser</span></a><a href="/gqluser"><span>@gqluser</span></a><a href="/gqluser/status/9004"><time>3m</time></a></div>' +
+            '<div class="media-box" style="position:relative;width:200px;height:120px">' +
+              '<video loop muted src="blob:https://x.com/fake-blob-2"></video><span>GIF</span>' +
+            '</div>' +
+          '</article>' +
+          '<article id="g5">' +
+            '<div class="row"><a href="/outer"><span>Outer</span></a><a href="/outer"><span>@outer</span></a></div>' +
+            '<div data-slot="embedded-tweet-frame"><article id="g5q">' +
+              '<div class="row"><a href="/quotedgif"><span>QuotedGif</span></a><a href="/quotedgif"><span>@quotedgif</span></a><a href="/quotedgif/status/9005"><time>4m</time></a></div>' +
+              '<div class="media-box" style="position:relative;width:200px;height:120px">' +
+                '<video loop muted src="https://video.twimg.com/tweet_video/QuotedGif5.mp4"></video>' +
+              '</div>' +
+            '</article></div>' +
+          '</article>' +
+          '<article id="g6">' +
+            '<div class="row"><a href="/viduser"><span>VidUser</span></a><a href="/viduser"><span>@viduser</span></a></div>' +
+            '<div data-testid="videoPlayer" style="position:relative;width:200px;height:120px">' +
+              '<video src="blob:https://x.com/normal-video"></video><span>0:18</span>' +
+            '</div>' +
+          '</article>';
+        document.getElementById('timeline').appendChild(gifWrap);
+
+        /* 模拟 hook.main.js 晚一步传来 GraphQL 的 animated_gif 映射 */
+        window.postMessage({
+          __xblk: '__XBLK_PAGE__',
+          kind: 'gif-media',
+          payload: [{ mp4: 'https://video.twimg.com/tweet_video/GqlGif4.mp4', thumbId: 'GqlGif4', statusId: '9004' }]
+        }, location.origin);
+        await sleep(300);
+
+        const g1btn = document.querySelector('#g1 .xqb-gif-btn');
+        const g2btn = document.querySelector('#g2 .xqb-gif-btn');
+        const g3btn = document.querySelector('#g3 .xqb-gif-btn');
+        const g4btn = document.querySelector('#g4 .xqb-gif-btn');
+        const g5qbtn = document.querySelector('#g5q .xqb-gif-btn');
+        const g6btn = document.querySelector('#g6 .xqb-gif-btn');
+
+        check('直连 tweet_video GIF 挂载浮层按钮',
+          Boolean(g1btn) && g1btn.dataset.mp4 === 'https://video.twimg.com/tweet_video/DirectGif1.mp4',
+          g1btn && g1btn.dataset.mp4);
+        check('poster tweet_video_thumb 映射到真实 mp4',
+          Boolean(g2btn) && g2btn.dataset.mp4 === 'https://video.twimg.com/tweet_video/PosterGif2.mp4',
+          g2btn && g2btn.dataset.mp4);
+        check('未播懒加载 thumb img 也能挂按钮',
+          Boolean(g3btn) && g3btn.dataset.mp4 === 'https://video.twimg.com/tweet_video/LazyGif3.mp4',
+          g3btn && g3btn.dataset.mp4);
+        check('blob 视频 + GraphQL hook 映射挂按钮',
+          Boolean(g4btn) && g4btn.dataset.mp4 === 'https://video.twimg.com/tweet_video/GqlGif4.mp4',
+          g4btn && g4btn.dataset.mp4);
+        check('引用推文里的 GIF 也挂下载按钮',
+          Boolean(g5qbtn) && g5qbtn.dataset.mp4 === 'https://video.twimg.com/tweet_video/QuotedGif5.mp4' && g5qbtn.dataset.handle === 'quotedgif',
+          g5qbtn && g5qbtn.dataset.handle);
+        check('普通视频不挂 GIF 下载按钮', !g6btn);
+        check('默认按钮文案为 GIF', g1btn && g1btn.querySelector('.xqb-gif-label').textContent === 'GIF');
+
+        /* 3. 点击不冒泡 + 切换 mp4 模式下载 */
+        let parentClicked = false;
+        document.querySelector('#g1 .media-box').addEventListener('click', () => { parentClicked = true; });
+
+        const savedFiles = [];
+        XBLK.gif._setSaver((blob, filename) => savedFiles.push({ filename, type: blob.type, size: blob.size }));
+
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: {
+                enabled: true,
+                confirm: false,
+                langFilter: { enabled: false, langs: [] },
+                gifDownload: { enabled: true, format: 'mp4' }
+              }
+            }
+          },
+          'local'
+        );
+        await sleep(100);
+        check('切换到 mp4 格式后按钮文案变成 MP4', g1btn.querySelector('.xqb-gif-label').textContent === 'MP4');
+
+        const fakeMp4Url = URL.createObjectURL(new Blob([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], { type: 'video/mp4' }));
+        g1btn.dataset.mp4 = fakeMp4Url;
+        g1btn.click();
+        await sleep(150);
+        URL.revokeObjectURL(fakeMp4Url);
+        check('点击 GIF 下载按钮不冒泡到父容器', !parentClicked);
+        check('MP4 模式直接保存为 .mp4 且带作者和帖子 ID',
+          savedFiles.length === 1 && savedFiles[0].filename === 'x_gifuser_9001.mp4' && savedFiles[0].size === 8,
+          JSON.stringify(savedFiles));
+        XBLK.gif._setSaver(null);
+
+        /* 4. 关掉 GIF 下载按钮开关后隐藏 */
+        window.__stubOnChanged(
+          {
+            'xqb.settings': {
+              newValue: {
+                enabled: true,
+                confirm: false,
+                langFilter: { enabled: false, langs: [] },
+                gifDownload: { enabled: false, format: 'gif' }
+              }
+            }
+          },
+          'local'
+        );
+        await sleep(100);
+        check('关掉 GIF 下载开关后按钮隐藏',
+          document.documentElement.dataset.xqbGif === '0' && getComputedStyle(g1btn).display === 'none');
 
         const failed = results.filter((r) => !r.pass);
         document.getElementById('result').textContent =

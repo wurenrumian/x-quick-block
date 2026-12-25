@@ -233,10 +233,69 @@ article:has(article.xqb-lang-hidden) {
   background: rgba(255, 255, 255, 0.16);
 }
 
+/* ---------------- GIF 下载浮层按钮 ---------------- */
+
+.xqb-gif-host {
+  position: relative !important;
+}
+
+.xqb-gif-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(15, 20, 25, 0.72);
+  color: #fff;
+  font: 600 11px/1 system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xqb-gif-btn:hover {
+  background: rgba(15, 20, 25, 0.9);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.xqb-gif-btn:active {
+  transform: scale(0.96);
+}
+
+.xqb-gif-btn[data-state="working"] {
+  cursor: progress;
+  background: rgba(29, 155, 240, 0.88);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.xqb-gif-btn[data-state="done"] {
+  background: rgba(15, 123, 63, 0.88);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.xqb-gif-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  display: block;
+}
+
 /* 扩展被关掉时按钮也不该出现 */
 html[data-xqb-enabled="0"] .xqb-btn,
 html[data-xqb-enabled="0"] .xqb-mute,
-html[data-xqb-enabled="0"] .xqb-lang {
+html[data-xqb-enabled="0"] .xqb-lang,
+html[data-xqb-enabled="0"] .xqb-gif-btn,
+html[data-xqb-gif="0"] .xqb-gif-btn {
   display: none !important;
 }
 

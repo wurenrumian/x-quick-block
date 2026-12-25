@@ -17,12 +17,72 @@
   window[TAG] = true;
 
   const INTERESTING_OPS = new Set(['BlockUser', 'UnblockUser', 'MuteUser', 'UnmuteUser']);
+  const TWEET_VIDEO_RE = /https?:\/\/video\.twimg\.com\/(?:tweet_video|dm_gif)\/([A-Za-z0-9_-]+)\.mp4(?:\?[^"'\s]*)?/i;
+  const TWEET_THUMB_RE = /tweet_video_thumb\/([A-Za-z0-9_-]+)/i;
 
   const post = (kind, payload) => {
     try {
       window.postMessage({ __xblk: TAG, kind, payload }, location.origin);
     } catch (_) {
       /* 页面已卸载等情况，忽略 */
+    }
+  };
+
+  /** 从 X 的 /i/api/ JSON 响应里顺手抄下 animated_gif 的真实 mp4 地址 */
+  const collectGifMedia = (text) => {
+    try {
+      if (typeof text !== 'string' || text.indexOf('tweet_video/') === -1) return;
+      const data = JSON.parse(text);
+      const found = [];
+      const seen = new Set();
+
+      const walk = (node, statusId) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (let i = 0; i < node.length; i += 1) walk(node[i], statusId);
+          return;
+        }
+        let sid = statusId;
+        if (typeof node.rest_id === 'string' && /^\d+$/.test(node.rest_id) && (node.legacy || node.core)) {
+          sid = node.rest_id;
+        } else if (typeof node.id_str === 'string' && /^\d+$/.test(node.id_str) && (node.extended_entities || node.entities)) {
+          sid = node.id_str;
+        }
+
+        if (node.type === 'animated_gif' && node.video_info && Array.isArray(node.video_info.variants)) {
+          let bestMp4 = '';
+          let bestBitrate = -1;
+          for (const v of node.video_info.variants) {
+            if (!v || typeof v.url !== 'string') continue;
+            if (!TWEET_VIDEO_RE.test(v.url)) continue;
+            const br = typeof v.bitrate === 'number' ? v.bitrate : 0;
+            if (!bestMp4 || br >= bestBitrate) {
+              bestMp4 = v.url;
+              bestBitrate = br;
+            }
+          }
+          if (bestMp4 && !seen.has(bestMp4)) {
+            seen.add(bestMp4);
+            const tm = typeof node.media_url_https === 'string' ? TWEET_THUMB_RE.exec(node.media_url_https) : null;
+            const vm = TWEET_VIDEO_RE.exec(bestMp4);
+            found.push({
+              mp4: bestMp4,
+              thumbId: (tm && tm[1]) || (vm && vm[1]) || '',
+              statusId: sid || ''
+            });
+          }
+          return;
+        }
+
+        for (const key of Object.keys(node)) {
+          walk(node[key], sid);
+        }
+      };
+
+      walk(data, '');
+      if (found.length) post('gif-media', found);
+    } catch (_) {
+      /* 非 JSON 或结构变化，静默跳过 */
     }
   };
 
@@ -78,9 +138,10 @@
   const nativeFetch = window.fetch;
   if (typeof nativeFetch === 'function') {
     window.fetch = function (input, init) {
+      let url = '';
       try {
         const isRequest = typeof Request !== 'undefined' && input instanceof Request;
-        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        url = typeof input === 'string' ? input : (input && input.url) || '';
         const method = (init && init.method) || (isRequest ? input.method : 'GET');
         const headers = (init && init.headers) || (isRequest ? input.headers : null);
         const body = init && typeof init.body === 'string' ? init.body : null;
@@ -88,7 +149,18 @@
       } catch (_) {
         /* ignore */
       }
-      return nativeFetch.apply(this, arguments);
+      const pending = nativeFetch.apply(this, arguments);
+      if (url && url.indexOf('/i/api/') !== -1 && pending && typeof pending.then === 'function') {
+        pending.then((res) => {
+          try {
+            if (!res || !res.ok || typeof res.clone !== 'function') return;
+            res.clone().text().then(collectGifMedia, () => {});
+          } catch (_) {
+            /* ignore */
+          }
+        }, () => {});
+      }
+      return pending;
     };
   }
 
@@ -122,6 +194,17 @@
     XHR.prototype.send = function (body) {
       try {
         inspect(this.__xqbUrl, this.__xqbMethod, this.__xqbHeaders, typeof body === 'string' ? body : null);
+        if (this.__xqbUrl && this.__xqbUrl.indexOf('/i/api/') !== -1 && typeof this.addEventListener === 'function') {
+          this.addEventListener('load', () => {
+            try {
+              if (this.status >= 200 && this.status < 300 && (!this.responseType || this.responseType === 'text')) {
+                collectGifMedia(this.responseText);
+              }
+            } catch (_) {
+              /* ignore */
+            }
+          }, { once: true });
+        }
       } catch (_) {
         /* ignore */
       }

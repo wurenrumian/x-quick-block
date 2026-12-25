@@ -31,6 +31,20 @@
         </span>
         <input id="confirm" class="switch" type="checkbox" />
       </label>
+      <label class="row">
+        <span class="row-text">
+          <strong>GIF 下载按钮</strong>
+          <small id="gifHint">浮在 GIF 画面右上角，纯本地转码，不经过第三方服务器</small>
+        </span>
+        <input id="gifEnabled" class="switch" type="checkbox" />
+      </label>
+      <div class="gif-format" id="gifFormatRow">
+        <span class="gif-format-label">保存格式</span>
+        <div class="chips" role="group" aria-label="GIF 保存格式">
+          <button id="gifFmtGif" class="chip" type="button" data-format="gif">真 .gif</button>
+          <button id="gifFmtMp4" class="chip" type="button" data-format="mp4">原始 .mp4</button>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -83,6 +97,7 @@
     </footer>
 
     <script src="../src/content/lang.js"></script>
+    <script src="../src/content/gif.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

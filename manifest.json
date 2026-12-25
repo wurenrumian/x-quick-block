@@ -1,11 +1,19 @@
 {
   "manifest_version": 3,
   "name": "X 一键屏蔽（Quick Block for X）",
-  "version": "1.4.0",
-  "description": "在 X（Twitter）的帖子和评论里点一下就拉黑或静音该用户，还能按语言自动收起不想看的帖子和回复。",
+  "version": "1.5.0",
+  "description": "在 X（Twitter）的帖子和评论里点一下就拉黑或静音该用户，支持按语言自动收起和一键本地下载 GIF。",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],
-  "host_permissions": ["*://x.com/*", "*://twitter.com/*"],
+  "host_permissions": [
+    "*://x.com/*",
+    "*://twitter.com/*",
+    "*://video.twimg.com/*",
+    "*://pbs.twimg.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
   "action": {
     "default_title": "X 一键屏蔽",
     "default_popup": "popup/popup.html",
@@ -35,6 +43,8 @@
         "src/content/creds.js",
         "src/content/api.js",
         "src/content/lang.js",
+        "src/content/gif-encoder.js",
+        "src/content/gif.js",
         "src/content/ui.js",
         "src/content/main.js",
         "src/content/agent.js"

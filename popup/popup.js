@@ -1,11 +1,13 @@
 /* 弹窗：状态、开关、语言过滤、最近操作（可撤销） */
 
 const L = XBLK.lang;
+const GIF = XBLK.gif;
 
 const DEFAULT_SETTINGS = {
   enabled: true,
   confirm: false,
-  langFilter: { enabled: false, langs: [] }
+  langFilter: { enabled: false, langs: [] },
+  gifDownload: { enabled: true, format: 'gif' }
 };
 const SETTINGS_KEY = 'xqb.settings';
 const HISTORY_KEY = 'xqb.history';
@@ -187,6 +189,31 @@ function renderLangStat() {
   el.title = el.textContent;
 }
 
+function renderGifControls() {
+  const cfg = GIF.normalize(settings.gifDownload);
+  const row = $('gifFormatRow');
+  const gifBtn = $('gifFmtGif');
+  const mp4Btn = $('gifFmtMp4');
+  const hint = $('gifHint');
+  if (row) row.classList.toggle('gif-format--off', !cfg.enabled);
+  if (gifBtn) {
+    const on = cfg.format === 'gif';
+    gifBtn.classList.toggle('chip--on', on);
+    gifBtn.setAttribute('aria-pressed', String(on));
+  }
+  if (mp4Btn) {
+    const on = cfg.format === 'mp4';
+    mp4Btn.classList.toggle('chip--on', on);
+    mp4Btn.setAttribute('aria-pressed', String(on));
+  }
+  if (hint) {
+    hint.textContent =
+      cfg.format === 'mp4'
+        ? '浮在 GIF 画面右上角，点击直接保存 X 原始 .mp4 视频'
+        : '浮在 GIF 画面右上角，纯本地转码为真 .gif，不经过第三方服务器';
+  }
+}
+
 async function refreshLangStat() {
   const state = await askTab({ type: 'xqb:state' });
   langState = state && state.ok ? state.lang : null;
@@ -259,13 +286,16 @@ async function init() {
   const bag = await chrome.storage.local.get([SETTINGS_KEY, HISTORY_KEY]);
   settings = { ...DEFAULT_SETTINGS, ...(bag[SETTINGS_KEY] || {}) };
   settings.langFilter = L.normalize(settings.langFilter);
+  settings.gifDownload = GIF.normalize(settings.gifDownload);
   langFilter = settings.langFilter;
   history = Array.isArray(bag[HISTORY_KEY]) ? bag[HISTORY_KEY] : [];
 
   $('enabled').checked = settings.enabled !== false;
   $('confirm').checked = Boolean(settings.confirm);
+  $('gifEnabled').checked = settings.gifDownload.enabled;
   $('langEnabled').checked = Boolean(langFilter.enabled);
   $('langHint').textContent = LANG_HINT;
+  renderGifControls();
   renderLangChips();
 
   $('enabled').addEventListener('change', (e) => {
@@ -276,6 +306,18 @@ async function init() {
     settings.confirm = e.target.checked;
     saveSettings();
   });
+  $('gifEnabled').addEventListener('change', (e) => {
+    settings.gifDownload = { ...GIF.normalize(settings.gifDownload), enabled: e.target.checked };
+    saveSettings();
+    renderGifControls();
+  });
+  const setGifFormat = (format) => {
+    settings.gifDownload = { ...GIF.normalize(settings.gifDownload), format };
+    saveSettings();
+    renderGifControls();
+  };
+  $('gifFmtGif').addEventListener('click', () => setGifFormat('gif'));
+  $('gifFmtMp4').addEventListener('click', () => setGifFormat('mp4'));
   $('langEnabled').addEventListener('change', (e) => {
     saveLangFilter({ enabled: e.target.checked, langs: langFilter.langs });
   });

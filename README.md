@@ -19,6 +19,7 @@ Chrome / Edge 的 Manifest V3 扩展，无需构建，直接加载。
 | 撤销 | 底部提示条 / 弹窗「最近操作」都能撤销，走对应的 `destroy.json` |
 | 二次确认 | 可选：第一次点变红色对勾，3 秒内再点才真正屏蔽 |
 | 按语言隐藏 | 读 X 标的原文语言，本地收起；自动翻译的帖子也能按原文判断 |
+| GIF 下载 | 浮在 GIF 画面右上角，默认纯本地转码保存真 `.gif`，弹窗可切换原始 `.mp4` |
 | Agent 接口 | 页面里 `window.XQB` 可导出评论、批量屏蔽 / 静音，也可被 WebMCP 发现 |
 
 ## 安装
@@ -68,6 +69,7 @@ XQB.help()                                                 // 完整参数
 | --- | --- |
 | `storage` | 存设置、最近操作、抄到的凭据；全部在本机 |
 | `host_permissions: x.com / twitter.com` | 在页面上插按钮、用你的登录态发同源请求 |
+| `host_permissions: video.twimg.com / pbs.twimg.com` | 下载 GIF 时由后台白名单代拉 X 官方媒体 CDN，避免页面 CORS 限制 |
 
 - 不需要 `cookies`、`webRequest`、`tabs` 等权限。
 - 抄到的 `authorization` / `x-csrf-token` 只写进 `chrome.storage.local`，不发送到任何第三方服务器。
@@ -86,12 +88,15 @@ XQB.help()                                                 // 完整参数
 x-quick-block/
 ├── manifest.json
 ├── src/
-│   ├── hook.main.js          MAIN world：抄凭据与 GraphQL 模板，不发请求
+│   ├── background.js         Service Worker：白名单代拉 twimg 媒体（GIF 下载用）
+│   ├── hook.main.js          MAIN world：抄凭据、GraphQL 模板与 GIF 媒体映射，不发请求
 │   ├── page.api.js           MAIN world：window.XQB（给 agent / 控制台用）
 │   └── content/
 │       ├── creds.js          凭据仓库（storage.local）
 │       ├── api.js            三级降级的屏蔽 / 取消屏蔽
 │       ├── lang.js           语言识别与本地隐藏
+│       ├── gif-encoder.js    纯本地 GIF89a 编码器（Median-Cut + Bayer + LZW）
+│       ├── gif.js            GIF 识别、浮层按钮与下载流程
 │       ├── ui.js             按钮、语言标记与底部提示条
 │       ├── main.js           扫描注入、点击交互、设置、导出用的 DOM 能力
 │       ├── agent.js          agent 接口：评论导出 / 批量屏蔽（隔离世界）

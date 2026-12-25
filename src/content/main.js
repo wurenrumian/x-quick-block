@@ -10,7 +10,7 @@
   'use strict';
 
   const XBLK = (globalThis.XBLK = globalThis.XBLK || {});
-  const { creds, api, ui, lang } = XBLK;
+  const { creds, api, ui, lang, gif } = XBLK;
 
   const SEL_TWEET = 'article';
   const SEL_CELL_OLD = '[data-testid="UserCell"]';
@@ -40,7 +40,8 @@
   const settings = {
     enabled: true,
     confirm: false,
-    langFilter: { enabled: false, langs: [] }
+    langFilter: { enabled: false, langs: [] },
+    gifDownload: { enabled: true, format: 'gif' }
   };
   const blocked = new Set(); // 小写 handle
   const muted = new Set(); // 小写 handle
@@ -328,10 +329,12 @@
     if (root.matches(SEL_CARD)) mountCard(root);
     const inner = root.querySelectorAll(SEL_CARD);
     for (const card of inner) mountCard(card);
+    if (gif) gif.scan(root);
   }
 
   function scanAll() {
     for (const card of document.querySelectorAll(SEL_CARD)) mountCard(card);
+    if (gif) gif.scan(document);
     scheduleSqueeze();
   }
 
@@ -744,8 +747,10 @@
       if ('enabled' in patch) settings.enabled = patch.enabled !== false;
       if ('confirm' in patch) settings.confirm = Boolean(patch.confirm);
       if ('langFilter' in patch) settings.langFilter = lang.normalize(patch.langFilter);
+      if ('gifDownload' in patch && gif) settings.gifDownload = gif.normalize(patch.gifDownload);
     }
     document.documentElement.dataset.xqbEnabled = settings.enabled ? '1' : '0';
+    if (gif) gif.configure(settings.gifDownload);
     /* 设置变了要重新套一遍：语言过滤、按钮文字都靠这次全量扫描更新 */
     scanAll();
   }
@@ -777,7 +782,8 @@
           creds: creds.describe(),
           blocked: blocked.size,
           muted: muted.size,
-          lang: lang.summary()
+          lang: lang.summary(),
+          gif: gif ? gif.summary() : null
         });
         return undefined;
       }
@@ -820,7 +826,8 @@
     settings: () => ({
       enabled: settings.enabled,
       confirm: settings.confirm,
-      langFilter: lang.normalize(settings.langFilter)
+      langFilter: lang.normalize(settings.langFilter),
+      gifDownload: gif ? gif.normalize(settings.gifDownload) : { enabled: true, format: 'gif' }
     }),
     toast: ui.toast,
     scanAll

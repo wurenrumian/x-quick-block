@@ -15,9 +15,9 @@ node tools/serve.mjs            # 默认 8765，不缓存
 
 | 页面 | 覆盖内容 | 数量 |
 | --- | --- | --- |
-| <http://127.0.0.1:8765/test/mock.html> | DOM 注入 / 点击 / 隐藏 / 撤销 / 虚拟列表复用 / 语言过滤（含自动翻译）/ 新旧两套布局 / api.js 真实调用层 / agent 接口 | 146 项 |
+| <http://127.0.0.1:8765/test/mock.html> | DOM 注入 / 点击 / 隐藏 / 撤销 / 虚拟列表复用 / 语言过滤（含自动翻译）/ 新旧两套布局 / api.js 真实调用层 / agent 接口 / GIF 编码与下载 | 165 项 |
 | <http://127.0.0.1:8765/test/stress.html> | 按钮布局 + 虚拟列表：中间藏一条、X 重写 `translateY` 时页面不跳 | 34 项 |
-| <http://127.0.0.1:8765/test/hook.html> | fetch + XHR 凭据与 GraphQL 模板捕获 | 9 项 |
+| <http://127.0.0.1:8765/test/hook.html> | fetch + XHR 凭据、GraphQL 模板与 animated_gif 响应捕获 | 10 项 |
 
 页面底部会显示 `全部通过` 或具体失败项。
 
@@ -49,12 +49,15 @@ node tools/make-icons.mjs
 x-quick-block/
 ├── manifest.json
 ├── src/
-│   ├── hook.main.js          MAIN world：抄凭据与 GraphQL 模板
+│   ├── background.js         Service Worker：白名单代拉 twimg 媒体
+│   ├── hook.main.js          MAIN world：抄凭据、GraphQL 模板与 GIF 映射
 │   ├── page.api.js           MAIN world：window.XQB + WebMCP
 │   └── content/
 │       ├── creds.js          凭据仓库
 │       ├── api.js            三级降级
 │       ├── lang.js           语言识别与本地隐藏
+│       ├── gif-encoder.js    纯本地 GIF89a 编码器
+│       ├── gif.js            GIF 识别、浮层按钮与下载
 │       ├── ui.js             按钮与提示条
 │       ├── main.js           扫描 / 点击 / 设置 / DOM 能力
 │       ├── agent.js          agent 命令（隔离世界）
