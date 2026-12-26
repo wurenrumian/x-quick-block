@@ -552,6 +552,7 @@
     pendingPaneUrl = '';
     pendingPaneReplace = false;
     document.documentElement.removeAttribute('data-xqb-preview-open');
+    document.documentElement.style.removeProperty('--xqb-page-sbw');
     document.documentElement.classList.remove('xqb-resizing');
     isResizing = false;
 
@@ -586,6 +587,10 @@
     const targetUrl = normalizePaneUrl(url) || String(url);
     const wasOpen = previewOpen;
     ensureSplitPane();
+    if (!wasOpen) {
+      const sbw = Math.max(0, Math.round(window.innerWidth - document.documentElement.clientWidth));
+      document.documentElement.style.setProperty('--xqb-page-sbw', sbw + 'px');
+    }
     previewOpen = true;
     document.documentElement.dataset.xqbPreviewOpen = '1';
     syncSplitGeometry();

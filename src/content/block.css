@@ -400,6 +400,19 @@ html[data-xqb-cols="3"][data-xqb-preview-open="1"] ul.xqb-masonry-list > li[data
   }
 }
 
+/* 预览打开时隐藏底层页面自身的滚动条，只保留抽屉 iframe 的滚动条
+   （否则右上角会并排出现两条滚动条 / 两组箭头）；
+   保留与滚动条等宽的右内边距，删除滚动条后底层时间线不横向跳动。 */
+html[data-xqb-preview-open="1"] {
+  padding-right: var(--xqb-page-sbw, 0px);
+}
+
+html[data-xqb-preview-open="1"]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 .xqb-split-pane {
   position: fixed;
   top: 0;
