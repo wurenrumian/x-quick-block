@@ -5,8 +5,10 @@
  *   1. 时间线列数（columns: 1 | 2 | 3）
  *      - 1：单栏原版时间线
  *      - 2 / 3：双列 / 三列瀑布流（窄屏自动平滑降列 3→2→1，帖子详情页自动单栏）；
- *               把纯 GPU 合成滚动补偿挂在 ul.xqb-masonry-list 上（2 列 0.5x / 3 列 0.667x），
- *               不动 X 虚拟列表 transform，配合视口双向锚点与同帧同步重排，零抖动零重叠。
+ *               把滚动补偿挂在 ul.xqb-masonry-list 的 scroll-driven translate 动画上（2 列 0.5x /
+ *               3 列 0.667x）：滚动时 WAAPI play() 让合成器线程跟随滚动，停止后 pause() 恢复
+ *               Windows ClearType（CSS 默认 paused）；不动 X 虚拟列表 transform，配合视口
+ *               双向锚点与同帧同步重排，零抖动零重叠。
  *   2. 右侧弹出详情预览（preview: true | false, previewWidth: px）
  *      - 按需弹出：未点帖子时零占位（单栏保留 X 原侧栏，多栏满屏看流）；
  *      - 点击任意帖子从右侧滑出同源 iframe 详情/评论抽屉（不丢左侧滚动位置，Ctrl/⌘ 点击走原方式）；
@@ -1029,6 +1031,63 @@
 
   const masonryStates = new WeakMap();
   const activeMasonryLists = new Set();
+  const MASONRY_ANIM_NAMES = new Set(['xqb-scroll-col-2', 'xqb-scroll-col-3']);
+  const MASONRY_SCROLL_IDLE_MS = 140;
+  let masonryScrolling = false;
+  let masonryScrollTimer = 0;
+
+  function masonryAnimations(ul) {
+    if (typeof ul.getAnimations !== 'function') return [];
+    return ul.getAnimations().filter((anim) => MASONRY_ANIM_NAMES.has(anim.animationName));
+  }
+
+  function setMasonryListPlaying(ul, playing) {
+    ul.style.animationPlayState = playing ? 'running' : 'paused';
+    for (const anim of masonryAnimations(ul)) {
+      if (playing) anim.play();
+      else anim.pause();
+    }
+  }
+
+  function setMasonryPlaying(playing) {
+    if (masonryScrolling === playing) return;
+    masonryScrolling = playing;
+    for (const ul of activeMasonryLists) {
+      if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
+        setMasonryListPlaying(ul, playing);
+      }
+    }
+  }
+
+  function startMasonryScroll() {
+    setMasonryPlaying(true);
+    clearTimeout(masonryScrollTimer);
+    masonryScrollTimer = setTimeout(() => {
+      masonryScrollTimer = 0;
+      setMasonryPlaying(false);
+    }, MASONRY_SCROLL_IDLE_MS);
+  }
+
+  function stopMasonryScroll() {
+    if (masonryScrollTimer) {
+      clearTimeout(masonryScrollTimer);
+      masonryScrollTimer = 0;
+    }
+    setMasonryPlaying(false);
+  }
+
+  function onMasonryScroll() {
+    if (activeColumns < 2) return;
+    let hasList = false;
+    for (const ul of activeMasonryLists) {
+      if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
+        hasList = true;
+        break;
+      }
+    }
+    if (!hasList) return;
+    startMasonryScroll();
+  }
 
   function isVirtualFeedList(ul) {
     if (!ul || ul.tagName !== 'UL' || !ul.isConnected) return false;
@@ -1175,6 +1234,8 @@
       if (!ul.classList.contains('xqb-masonry-list')) {
         ul.classList.add('xqb-masonry-list');
         activeMasonryLists.add(ul);
+        if (masonryScrolling) setMasonryListPlaying(ul, true);
+        else if ((window.scrollY || 0) > 0) startMasonryScroll();
       }
 
       const ulRect = ul.getBoundingClientRect();
@@ -1429,6 +1490,7 @@
   }
 
   function clearMasonry() {
+    stopMasonryScroll();
     for (const ul of Array.from(activeMasonryLists)) {
       const st = masonryStates.get(ul);
       if (st && st.ro) st.ro.disconnect();
@@ -1436,6 +1498,8 @@
       masonryStates.delete(ul);
       if (ul.isConnected) {
         ul.classList.remove('xqb-masonry-list');
+        ul.style.removeProperty('animation-play-state');
+        ul.style.removeProperty('translate');
         for (const li of ul.children) {
           if (li.tagName !== 'LI') continue;
           delete li.dataset.xqbM;
@@ -1478,6 +1542,7 @@
 
     if (activeColumns >= 2) {
       updateMasonry();
+      if (prevCols !== activeColumns && (window.scrollY || 0) > 0) startMasonryScroll();
     }
     if (previewActive) {
       bindPreviewListeners();
@@ -1537,6 +1602,7 @@
   if (!IN_PANE) {
     window.addEventListener('resize', scheduleUpdate, { passive: true });
     window.addEventListener('popstate', scheduleUpdate);
+    window.addEventListener('scroll', onMasonryScroll, { passive: true });
   }
 
   XBLK.layout = {

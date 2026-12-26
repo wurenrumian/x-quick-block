@@ -428,7 +428,8 @@ html[data-xqb-preview-open="1"]::-webkit-scrollbar {
   color: var(--x-text-primary, #0f1419);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
   overflow: visible;
-  animation: xqb-drawer-in 0.16s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  /* backwards 而不是 both：动画结束后不残留 translateX(0) 合成层 */
+  animation: xqb-drawer-in 0.16s cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
 }
 
 .xqb-split-pane--resizing {
@@ -578,8 +579,10 @@ html.xqb-resizing {
 
 /* ---------------- 多列瀑布流（2 列 / 3 列 Masonry Engine） ---------------- */
 
-/* 纯 GPU 合成滚动补偿挂在 ul 容器本身：
-   2 列压高到 1/2，需补偿 1/2 * scrollY；3 列压高到 1/3，需补偿 2/3 * scrollY。 */
+/* 滚动补偿挂在 ul.xqb-masonry-list 本身（2 列 0.5x / 3 列 0.667x）。
+   scroll-driven translate 动画在滚动期间合成到线程保证贴合滚动；平时由 layout.js
+   用 WAAPI pause() 暂停（CSS 默认 paused），暂停时 Chromium 恢复文字 ClearType。
+   不用 top：会改变 X 虚拟列表读到的布局几何，导致漏加载 / 上方帖子被回收。 */
 @keyframes xqb-scroll-col-2 {
   from {
     translate: 0px 0px;
@@ -676,21 +679,22 @@ html[data-xqb-cols="3"] ul.xqb-masonry-list {
   overflow: visible !important;
   overflow-anchor: none !important;
   margin-top: 8px;
-  will-change: translate;
-  animation-timeline: scroll(root block);
-  animation-range: 0px 1000000px;
+  /* 不透明底色让暂停后的合成层也能保留次像素抗锯齿；与 X 主栏同色 */
+  background-color: var(--x-bg-primary, #fff);
 }
 
 html[data-xqb-cols="2"] ul.xqb-masonry-list {
   animation: xqb-scroll-col-2 linear both;
   animation-timeline: scroll(root block);
   animation-range: 0px 1000000px;
+  animation-play-state: paused;
 }
 
 html[data-xqb-cols="3"] ul.xqb-masonry-list {
   animation: xqb-scroll-col-3 linear both;
   animation-timeline: scroll(root block);
   animation-range: 0px 1000000px;
+  animation-play-state: paused;
 }
 
 /* 新挂载 / 从隐藏池复用的卡片在 JS 测量前即按目标列宽排版，避免首帧 100%→列宽高度突变 */
