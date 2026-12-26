@@ -63,7 +63,7 @@ X 自动翻译后 `lang` 会变成译文语言。插件先找「显示原文」�
 
 认不出原文、且 `lang` 正好等于界面语言时，一律不藏 —— 宁可漏一条，也不会把英语帖当成中文帖藏掉。
 
-## 虚拟列表位移
+## 虚拟列表位移与双栏浏览
 
 X 的新布局是 `ul` + 绝对定位的 `li` + `translateY`。藏掉一条后，如果只是 `display: none`，后面的条目会留一个洞。
 
@@ -75,6 +75,14 @@ X 的新布局是 `ul` + 绝对定位的 `li` + `translateY`。藏掉一条后�
 - X 滚动时重写 `translateY` 不会覆盖这个偏移，页面不会跳。
 
 回复页里一条列表项可能同时装着上下文父帖和主帖。主帖被藏后 X 会把整条当 0 高，插件按实际渲染高度兜底，保证后面的帖子不压到父帖。
+
+### 多栏瀑布流、右侧详情预览与悬浮搜索（`src/content/layout.js`）
+
+「时间线列数（`columns: 1 | 2 | 3`）」与「右侧弹出详情预览（`preview: true | false`, `previewWidth`）」相互正交、可自由叠加（并向下兼容旧 `mode` 字段）：
+
+- **多列瀑布流（`2 列 / 3 列`）**：把右侧推荐栏移出网格流、拓宽 `--x-main-column-width`，将纯 GPU 合成滚动补偿动画（`animation-timeline: scroll(root block)`，2 列补偿 `0.5x`、3 列补偿 `0.667x`）挂在 `ul.xqb-masonry-list` 容器本身（不动画自定义属性、不挂在被回收的 `li` 上），每个 `li` 仅写入静态 `--xqb-dx` / `--xqb-dy`（`inset-inline-start` / `top`）而绝不碰 X 的 `transform`；配合多列视口双向锚点、`MutationObserver`/`ResizeObserver` 同帧同步重排与 `overflow-anchor: none`，消除滚动抖动、离屏横幅弹出跳动与回收重叠。窄视口按 `3→2→1` 自动平滑降列，帖子详情页自动退回单栏。
+- **右侧弹出详情预览**：按需滑出的同源 `<iframe>` 抽屉（未点帖子时零占位，单栏完整保留 X 原侧栏）；点击任意单栏或多列卡片正文时从右侧弹出正文与评论（Ctrl/⌘ 点击、作者链接、图片灯箱和按钮不拦截）；左边缘 10px 拖拽热区可实时调宽并记忆到 `chrome.storage.local`（双击恢复默认宽度）；顶部高度动态对齐左侧 `main header`，iframe 内隐藏重复的 `< 发帖` 顶栏与窄屏底栏；`Esc`（含 iframe 内转发）或 `×` 关闭。
+- **悬浮搜索（Spotlight）**：多列模式或右侧预览展开时，保留原生 `form[role="search"]` 挂载；按 `/`（含右侧 iframe 内转发）或点击搜索入口即可把 X 原生 `SearchBox_Search_Input` 提升为顶部居中悬浮栏，完整保留 X 原生实时联想下拉，无原生搜索框的页面自动退回内置搜索框。
 
 ## 权限与 GIF 下载
 

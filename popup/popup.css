@@ -116,8 +116,52 @@ h2 {
   cursor: pointer;
 }
 
-.row + .row {
+.row + .row,
+.row--border-top {
   border-top: 1px solid var(--line);
+}
+
+/* 双栏浏览 */
+.layout-block {
+  padding: 10px 0;
+}
+
+.layout-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.layout-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.layout-stat {
+  font-size: 10.5px;
+  color: var(--ok);
+  white-space: nowrap;
+}
+
+.chips--seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chips--seg .chip {
+  text-align: center;
+  padding: 5px 6px;
+  font-weight: 500;
+}
+
+.layout-hint {
+  margin: 7px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-dim);
 }
 
 .gif-format {

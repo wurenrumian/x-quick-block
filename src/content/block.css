@@ -340,3 +340,596 @@ html[data-xqb-gif="0"] .xqb-gif-btn {
     color: rgb(15, 20, 25);
   }
 }
+
+/* =====================================================================
+ * Refined X — 多栏瀑布流 + 右侧弹出详情预览 + 悬浮搜索
+ * ===================================================================== */
+
+/* ---------------- 详情预览：iframe 内部清理 ---------------- */
+/* 规则已移到 pane-boot.css，和 pane-boot.js 一起在 document_start 注入，避免首帧闪烁。 */
+
+/* ---------------- 右侧弹出详情预览（Overlay Drawer + 可拖拽调宽） ---------------- */
+
+/* 单栏下选中帖子：高亮整行容器（li），蓝条贴齐时间线左边界，不切头像、四周无留白 */
+html[data-xqb-cols="1"][data-xqb-preview-open="1"] li:has(article.xqb-split-selected) {
+  background: rgba(29, 155, 240, 0.06);
+  box-shadow: inset 3px 0 0 var(--x-blue-500, #1d9bf0);
+}
+
+html[data-xqb-cols="1"][data-xqb-preview-open="1"] li:has(article.xqb-split-selected) > [role="link"] {
+  background: transparent !important;
+}
+
+html[data-xqb-cols="1"][data-xqb-preview-open="1"] article.xqb-split-selected:not(li *) {
+  background: rgba(29, 155, 240, 0.06);
+  box-shadow: inset 3px 0 0 var(--x-blue-500, #1d9bf0);
+}
+
+/* 多列瀑布流下选中帖子：给圆角卡片加一条利落的蓝色边框高光 */
+html[data-xqb-cols="2"][data-xqb-preview-open="1"] ul.xqb-masonry-list > li[data-xqb-m="card"]:has(article.xqb-split-selected),
+html[data-xqb-cols="3"][data-xqb-preview-open="1"] ul.xqb-masonry-list > li[data-xqb-m="card"]:has(article.xqb-split-selected) {
+  border-color: var(--x-blue-500, #1d9bf0);
+  box-shadow: 0 0 0 1px var(--x-blue-500, #1d9bf0);
+}
+
+@keyframes xqb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.xqb-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: rgba(15, 20, 25, 0.14);
+  animation: xqb-fade-in 0.14s ease both;
+}
+
+@keyframes xqb-drawer-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0.72;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.xqb-split-pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--x-bg-primary, #fff);
+  border-left: 1px solid var(--x-border-normal, var(--x-border-divider, rgba(0, 0, 0, 0.15)));
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
+  color: var(--x-text-primary, #0f1419);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  overflow: visible;
+  animation: xqb-drawer-in 0.16s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.xqb-split-pane--resizing {
+  animation: none !important;
+  transition: none !important;
+}
+
+.xqb-split-pane--resizing .xqb-split-frame {
+  pointer-events: none !important;
+}
+
+html.xqb-resizing {
+  user-select: none !important;
+  cursor: col-resize !important;
+}
+
+/* 左边缘拖拽手柄：9px 隐形热区 + 悬停/拖拽时高亮 2px 蓝线，双击恢复默认宽 */
+.xqb-split-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  z-index: 12;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.xqb-split-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.14s ease;
+}
+
+.xqb-split-resizer:hover::after,
+.xqb-split-pane--resizing .xqb-split-resizer::after {
+  background: var(--x-blue-500, #1d9bf0);
+}
+
+.xqb-split-bar {
+  flex: none;
+  height: var(--xqb-split-bar-h, 57px);
+  box-sizing: border-box;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--x-border-normal, var(--x-border-divider, rgba(0, 0, 0, 0.15)));
+  background: var(--x-bg-primary, #fff);
+}
+
+.xqb-split-nav,
+.xqb-split-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.xqb-split-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--x-text-primary, inherit);
+}
+
+.xqb-split-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--x-text-secondary, #536471);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.xqb-split-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: none;
+}
+
+.xqb-split-icon-btn:hover {
+  background: var(--x-hover-subtle, rgba(15, 20, 25, 0.08));
+  color: var(--x-text-primary, #0f1419);
+}
+
+.xqb-split-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+.xqb-split-icon-btn:active {
+  background: var(--x-hover-subtle, rgba(15, 20, 25, 0.14));
+}
+
+.xqb-split-loading {
+  flex: none;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--x-blue-500, #1d9bf0), transparent);
+  background-size: 200% 100%;
+  animation: xqb-split-shimmer 1.1s linear infinite;
+}
+
+@keyframes xqb-split-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.xqb-split-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.xqb-split-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--x-bg-primary, #fff);
+}
+
+/* ---------------- 多列瀑布流（2 列 / 3 列 Masonry Engine） ---------------- */
+
+/* 纯 GPU 合成滚动补偿挂在 ul 容器本身：
+   2 列压高到 1/2，需补偿 1/2 * scrollY；3 列压高到 1/3，需补偿 2/3 * scrollY。 */
+@keyframes xqb-scroll-col-2 {
+  from {
+    translate: 0px 0px;
+  }
+  to {
+    translate: 0px 500000px;
+  }
+}
+
+@keyframes xqb-scroll-col-3 {
+  from {
+    translate: 0px 0px;
+  }
+  to {
+    translate: 0px 666667px;
+  }
+}
+
+html[data-xqb-cols="2"] div:has(> div > div > main) {
+  max-width: min(calc(100vw - 16px), 1480px) !important;
+  --x-main-column-width: min(1160px, calc(100vw - 290px)) !important;
+}
+
+html[data-xqb-cols="3"] div:has(> div > div > main) {
+  max-width: min(calc(100vw - 16px), 1920px) !important;
+  --x-main-column-width: min(1620px, calc(100vw - 290px)) !important;
+}
+
+@media (max-width: 1279px) {
+  html[data-xqb-cols="2"] div:has(> div > div > main) {
+    --x-main-column-width: min(1160px, calc(100vw - 104px)) !important;
+  }
+  html[data-xqb-cols="3"] div:has(> div > div > main) {
+    --x-main-column-width: min(1620px, calc(100vw - 104px)) !important;
+  }
+}
+
+html[data-xqb-cols="2"] div:has(> main),
+html[data-xqb-cols="3"] div:has(> main) {
+  grid-template-columns: 1fr !important;
+}
+
+/* 多列或开启「隐藏 X 右侧栏」时，把原右侧栏移出网格但保持挂载，
+   以便悬浮搜索直接复用 X 原生搜索框与联想下拉 */
+html[data-xqb-cols="2"] main + aside,
+html[data-xqb-cols="3"] main + aside,
+html[data-xqb-hide-sidebar="1"] main + aside {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+  z-index: 65 !important;
+}
+
+/* 注意：:where() 里不能写以组合器开头的相对选择器（`:where(> *)` 会匹配 0 个元素）。
+   必须显式展开层级，只保留通往 form[role="search"] 的祖先链与搜索框本身。 */
+html[data-xqb-cols="2"] main + aside > :not(:has(form[role="search"])),
+html[data-xqb-cols="2"] main + aside > * > :not(:has(form[role="search"])),
+html[data-xqb-cols="2"] main + aside > * > * > :not(:has(form[role="search"])),
+html[data-xqb-cols="3"] main + aside > :not(:has(form[role="search"])),
+html[data-xqb-cols="3"] main + aside > * > :not(:has(form[role="search"])),
+html[data-xqb-cols="3"] main + aside > * > * > :not(:has(form[role="search"])),
+html[data-xqb-hide-sidebar="1"] main + aside > :not(:has(form[role="search"])),
+html[data-xqb-hide-sidebar="1"] main + aside > * > :not(:has(form[role="search"])),
+html[data-xqb-hide-sidebar="1"] main + aside > * > * > :not(:has(form[role="search"])) {
+  display: none !important;
+}
+
+html[data-xqb-cols="2"] main + aside div:has(form[role="search"]),
+html[data-xqb-cols="3"] main + aside div:has(form[role="search"]),
+html[data-xqb-hide-sidebar="1"] main + aside div:has(form[role="search"]),
+html[data-xqb-preview-open="1"][data-xqb-search-open="1"] main + aside div:has(form[role="search"]) {
+  position: static !important;
+  z-index: auto !important;
+  overflow: visible !important;
+}
+
+html[data-xqb-cols="2"] main,
+html[data-xqb-cols="3"] main {
+  max-width: var(--x-main-column-width) !important;
+  --x-timeline-max-width: var(--x-main-column-width) !important;
+  border-inline: 0 !important;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list,
+html[data-xqb-cols="3"] ul.xqb-masonry-list {
+  overflow: visible !important;
+  overflow-anchor: none !important;
+  margin-top: 8px;
+  will-change: translate;
+  animation-timeline: scroll(root block);
+  animation-range: 0px 1000000px;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list {
+  animation: xqb-scroll-col-2 linear both;
+  animation-timeline: scroll(root block);
+  animation-range: 0px 1000000px;
+}
+
+html[data-xqb-cols="3"] ul.xqb-masonry-list {
+  animation: xqb-scroll-col-3 linear both;
+  animation-timeline: scroll(root block);
+  animation-range: 0px 1000000px;
+}
+
+/* 新挂载 / 从隐藏池复用的卡片在 JS 测量前即按目标列宽排版，避免首帧 100%→列宽高度突变 */
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li:where(:has(article):not([data-xqb-m="hidden"])),
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li[data-xqb-m="card"] {
+  width: calc((100% - 12px) / 2) !important;
+}
+
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li:where(:has(article):not([data-xqb-m="hidden"])),
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li[data-xqb-m="card"] {
+  width: calc((100% - 24px) / 3) !important;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li:where(:has(article):not([data-xqb-m="hidden"])),
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li:where(:has(article):not([data-xqb-m="hidden"])) {
+  box-sizing: border-box;
+  overflow-anchor: none !important;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li[data-xqb-m="card"],
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li[data-xqb-m="card"] {
+  inset-inline-start: var(--xqb-dx, 0px) !important;
+  inset-inline-end: auto !important;
+  top: var(--xqb-dy, 0px) !important;
+  box-sizing: border-box;
+  border: 1px solid var(--x-border-divider, rgba(0, 0, 0, 0.1));
+  border-radius: 14px;
+  background: var(--x-bg-primary, transparent);
+  overflow: hidden;
+  overflow-anchor: none !important;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li[data-xqb-m="full"],
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li[data-xqb-m="full"] {
+  width: 100% !important;
+  inset-inline-start: 0px !important;
+  inset-inline-end: auto !important;
+  top: var(--xqb-dy, 0px) !important;
+  box-sizing: border-box;
+  overflow-anchor: none !important;
+}
+
+html[data-xqb-cols="2"] ul.xqb-masonry-list > li[data-xqb-m="hidden"],
+html[data-xqb-cols="3"] ul.xqb-masonry-list > li[data-xqb-m="hidden"] {
+  border: 0 !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+/* ---------------- 悬浮搜索（Spotlight / `/` 快捷键） ---------------- */
+
+/* 多列 / 隐藏右侧栏且未打开悬浮搜索时，把原生搜索框停在屏外，保持可聚焦 */
+html[data-xqb-cols="2"]:not([data-xqb-search-open="1"]) main + aside div:has(> form[role="search"]),
+html[data-xqb-cols="3"]:not([data-xqb-search-open="1"]) main + aside div:has(> form[role="search"]),
+html[data-xqb-hide-sidebar="1"]:not([data-xqb-search-open="1"]) main + aside div:has(> form[role="search"]) {
+  position: fixed !important;
+  top: -120px !important;
+  left: 50% !important;
+  width: min(520px, calc(100vw - 40px)) !important;
+  transform: translateX(-50%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 打开悬浮搜索时，将 X 原生搜索框提升为顶部居中悬浮栏（自带原生联想下拉） */
+html[data-xqb-cols="2"][data-xqb-search-open="1"] main + aside div:has(> form[role="search"]),
+html[data-xqb-cols="3"][data-xqb-search-open="1"] main + aside div:has(> form[role="search"]),
+html[data-xqb-hide-sidebar="1"][data-xqb-search-open="1"] main + aside div:has(> form[role="search"]),
+html[data-xqb-preview-open="1"][data-xqb-search-open="1"] main + aside div:has(> form[role="search"]) {
+  position: fixed !important;
+  top: 18px !important;
+  left: 50% !important;
+  width: min(520px, calc(100vw - 40px)) !important;
+  transform: translateX(-50%) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  z-index: 65 !important;
+  border-radius: 999px !important;
+  background: var(--x-bg-primary, #fff) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--x-border-divider, rgba(128, 128, 128, 0.25)) !important;
+}
+
+.xqb-search-fab {
+  position: fixed;
+  top: 10px;
+  right: 20px;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 11px 0 10px;
+  border: 1px solid var(--x-border-divider, rgba(128, 128, 128, 0.28));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--x-bg-primary, #fff) 88%, transparent);
+  color: var(--x-text-secondary, #536471);
+  font: 500 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+@media (max-width: 1380px) {
+  .xqb-search-fab {
+    right: 60px;
+  }
+}
+
+.xqb-search-fab:hover {
+  color: var(--x-text-primary, #0f1419);
+  border-color: var(--x-blue-500, #1d9bf0);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+.xqb-search-fab svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: block;
+}
+
+.xqb-search-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--x-border-divider, rgba(128, 128, 128, 0.32));
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  opacity: 0.78;
+}
+
+html[data-xqb-search-open="1"] .xqb-search-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.xqb-search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(15, 20, 25, 0.28);
+  backdrop-filter: blur(2px);
+}
+
+.xqb-search-backdrop[hidden] {
+  display: none !important;
+}
+
+.xqb-search-fallback {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 40px));
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--x-border-divider, rgba(128, 128, 128, 0.28));
+  background: var(--x-bg-primary, #fff);
+  color: var(--x-text-primary, #0f1419);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.xqb-search-fallback[hidden] {
+  display: none !important;
+}
+
+.xqb-search-fallback svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--x-text-secondary, #536471);
+}
+
+.xqb-search-fallback-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: 400 14px/1.3 inherit;
+}
+
+.xqb-search-fallback-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--x-text-secondary, #536471);
+  cursor: pointer;
+}
+
+.xqb-search-fallback-close svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.xqb-search-fallback-close:hover {
+  background: var(--x-hover-subtle, rgba(128, 128, 128, 0.14));
+  color: var(--x-text-primary, inherit);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-xqb-cols="1"][data-xqb-preview-open="1"] li:has(article.xqb-split-selected),
+  html[data-xqb-cols="1"][data-xqb-preview-open="1"] article.xqb-split-selected:not(li *) {
+    background: rgba(29, 155, 240, 0.1);
+  }
+  .xqb-split-pane,
+  .xqb-split-bar,
+  .xqb-split-frame,
+  .xqb-search-fallback {
+    background: var(--x-bg-primary, #000);
+    color: var(--x-text-primary, #e7e9ea);
+  }
+  .xqb-preview-backdrop {
+    background: rgba(0, 0, 0, 0.36);
+  }
+  .xqb-split-icon-btn {
+    color: var(--x-text-secondary, #8b98a5);
+  }
+  .xqb-split-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--x-text-primary, #e7e9ea);
+  }
+  .xqb-split-pane {
+    box-shadow: -10px 0 36px rgba(0, 0, 0, 0.52);
+  }
+  .xqb-search-fab {
+    background: color-mix(in srgb, var(--x-bg-primary, #000) 85%, transparent);
+    color: var(--x-text-secondary, #8b98a5);
+  }
+  .xqb-search-fab:hover {
+    color: var(--x-text-primary, #e7e9ea);
+  }
+  .xqb-search-backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+}

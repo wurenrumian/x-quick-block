@@ -10,7 +10,7 @@
   'use strict';
 
   const XBLK = (globalThis.XBLK = globalThis.XBLK || {});
-  const { creds, api, ui, lang, gif } = XBLK;
+  const { creds, api, ui, lang, gif, layout } = XBLK;
 
   const SEL_TWEET = 'article';
   const SEL_CELL_OLD = '[data-testid="UserCell"]';
@@ -41,7 +41,8 @@
     enabled: true,
     confirm: false,
     langFilter: { enabled: false, langs: [] },
-    gifDownload: { enabled: true, format: 'gif' }
+    gifDownload: { enabled: true, format: 'gif' },
+    layout: { columns: 1, preview: false, previewWidth: 0, hideSidebar: false }
   };
   const blocked = new Set(); // 小写 handle
   const muted = new Set(); // 小写 handle
@@ -336,6 +337,7 @@
     for (const card of document.querySelectorAll(SEL_CARD)) mountCard(card);
     if (gif) gif.scan(document);
     scheduleSqueeze();
+    if (layout) layout.scheduleUpdate();
   }
 
   function scheduleScan(root) {
@@ -364,6 +366,7 @@
     pendingRoots.clear();
     for (const root of roots) scanRoot(root);
     scheduleSqueeze();
+    if (layout) layout.scheduleUpdate();
   }
 
   /* ---------------- 新布局的虚拟列表 ----------------
@@ -427,6 +430,7 @@
 
     for (const ul of document.querySelectorAll('ul')) {
       if (!ul.isConnected || !isVirtualList(ul)) continue;
+      if (layout && layout.managesList(ul)) continue;
       if (!ul.querySelector('.xqb-hidden, .xqb-lang-hidden, .xqb-shifted, .xqb-squeezed')) continue;
 
       /* 先读：base / 高度 / 该扣多少，全部读完再写，避免读写交替触发同步布局 */
@@ -748,11 +752,13 @@
       if ('confirm' in patch) settings.confirm = Boolean(patch.confirm);
       if ('langFilter' in patch) settings.langFilter = lang.normalize(patch.langFilter);
       if ('gifDownload' in patch && gif) settings.gifDownload = gif.normalize(patch.gifDownload);
+      if ('layout' in patch && layout) settings.layout = layout.normalize(patch.layout);
     }
     document.documentElement.dataset.xqbEnabled = settings.enabled ? '1' : '0';
     if (gif) gif.configure(settings.gifDownload);
-    /* 设置变了要重新套一遍：语言过滤、按钮文字都靠这次全量扫描更新 */
+    /* 先全量扫描（套好语言隐藏），再算双栏布局，避免已隐藏卡片占位 */
     scanAll();
+    if (layout) layout.configure(settings.layout);
   }
 
   try {
@@ -775,6 +781,7 @@
 
   try {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (layout && layout.isPaneFrame()) return undefined;
       if (!msg || typeof msg.type !== 'string') return undefined;
       if (msg.type === 'xqb:state') {
         sendResponse({
@@ -783,7 +790,8 @@
           blocked: blocked.size,
           muted: muted.size,
           lang: lang.summary(),
-          gif: gif ? gif.summary() : null
+          gif: gif ? gif.summary() : null,
+          layout: layout ? layout.summary() : null
         });
         return undefined;
       }
@@ -827,7 +835,8 @@
       enabled: settings.enabled,
       confirm: settings.confirm,
       langFilter: lang.normalize(settings.langFilter),
-      gifDownload: gif ? gif.normalize(settings.gifDownload) : { enabled: true, format: 'gif' }
+      gifDownload: gif ? gif.normalize(settings.gifDownload) : { enabled: true, format: 'gif' },
+      layout: layout ? layout.normalize(settings.layout) : { columns: 1, preview: false, previewWidth: 0 }
     }),
     toast: ui.toast,
     scanAll
@@ -844,6 +853,7 @@
       lastHref = location.href;
       needsFullScan = true;
       scheduleScan(null);
+      if (layout) layout.scheduleUpdate();
     }
   }, 800);
 

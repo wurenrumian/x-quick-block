@@ -14,7 +14,7 @@
   'use strict';
 
   const TAG = '__xblk_api';
-  const VERSION = '1.4.0';
+  const VERSION = '1.6.0';
   if (window.XQB && window.XQB.__xqb) return;
 
   let seq = 0;
@@ -66,7 +66,7 @@
             await sleep(250);
           }
         }
-        throw new Error('没连上 X 一键屏蔽扩展：确认扩展已启用，然后刷新一次 x.com');
+        throw new Error('没连上 Refined X 扩展：确认扩展已启用，然后刷新一次 x.com');
       })();
       /* 失败后允许下次调用重试（比如刚刷新完扩展） */
       readyPromise.catch(() => {
@@ -106,6 +106,7 @@
     blockCommenters: (options) => call('blockCommenters', options || {}, ACTION_TIMEOUT),
     call: (command, args, timeoutMs) => call(command, args || {}, timeoutMs || 30000)
   };
+  window.RefinedX = window.XQB;
 
   /**
    * WebMCP：让支持 document.modelContext 的 agent（Chrome 的 WebMCP、
@@ -113,6 +114,7 @@
    * 浏览器没有这个 API 时静默跳过；工具执行仍然走 XQB 的同一条链路。
    */
   function registerWebMcpTools() {
+    if (window.self !== window.top) return;
     try {
       const modelContext = document.modelContext || navigator.modelContext;
       if (!modelContext || typeof modelContext.registerTool !== 'function') return;

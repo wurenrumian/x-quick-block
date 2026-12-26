@@ -2,12 +2,19 @@
 
 const L = XBLK.lang;
 const GIF = XBLK.gif;
+const LAYOUT = XBLK.layout;
 
 const DEFAULT_SETTINGS = {
   enabled: true,
   confirm: false,
   langFilter: { enabled: false, langs: [] },
-  gifDownload: { enabled: true, format: 'gif' }
+  gifDownload: { enabled: true, format: 'gif' },
+  layout: { columns: 1, preview: false, previewWidth: 0, hideSidebar: false }
+};
+const LAYOUT_COL_HINTS = {
+  1: '保持 X 原版单栏时间线；可叠加右侧预览或隐藏 X 右侧栏，按 / 唤起悬浮搜索。',
+  2: '隐藏右侧推荐栏，主时间线排成 2 列瀑布流，按 / 唤起悬浮搜索。',
+  3: '宽屏下排成 3 列瀑布流，窄屏自动降为 2 列或单栏，按 / 唤起悬浮搜索。'
 };
 const SETTINGS_KEY = 'xqb.settings';
 const HISTORY_KEY = 'xqb.history';
@@ -32,6 +39,7 @@ let settings = {
 let history = [];
 let langFilter = settings.langFilter;
 let langState = null;
+let layoutState = null;
 let statTimer = 0;
 
 /* ---------------- 工具 ---------------- */
@@ -214,10 +222,58 @@ function renderGifControls() {
   }
 }
 
+function renderLayoutControls() {
+  const cfg = LAYOUT.normalize(settings.layout);
+  const colMap = {
+    1: $('layoutCol1'),
+    2: $('layoutCol2'),
+    3: $('layoutCol3')
+  };
+  for (const key of [1, 2, 3]) {
+    const btn = colMap[key];
+    if (!btn) continue;
+    const on = cfg.columns === key;
+    btn.classList.toggle('chip--on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const previewToggle = $('layoutPreview');
+  if (previewToggle) previewToggle.checked = Boolean(cfg.preview);
+  const hideSidebarToggle = $('layoutHideSidebar');
+  if (hideSidebarToggle) hideSidebarToggle.checked = Boolean(cfg.hideSidebar);
+
+  const hint = $('layoutHint');
+  if (hint) hint.textContent = LAYOUT_COL_HINTS[cfg.columns] || LAYOUT_COL_HINTS[1];
+
+  const stat = $('layoutStat');
+  if (!stat) return;
+  if (!layoutState || (cfg.columns === 1 && !cfg.preview && !cfg.hideSidebar)) {
+    stat.textContent = '';
+    return;
+  }
+  const activeCols = layoutState.activeColumns || 1;
+  const parts = [];
+  if (cfg.columns >= 2) {
+    if (activeCols === cfg.columns) {
+      parts.push(activeCols + ' 列生效中');
+    } else if (activeCols >= 2) {
+      parts.push('窄屏降为 ' + activeCols + ' 列');
+    } else {
+      parts.push('当前页 / 窄屏单栏');
+    }
+  }
+  if (cfg.preview) {
+    parts.push(layoutState.previewActive ? '预览已就绪' : '当前页不拦截');
+  }
+  if (cfg.hideSidebar) parts.push('X 右侧栏已隐藏');
+  stat.textContent = parts.join(' · ');
+}
+
 async function refreshLangStat() {
   const state = await askTab({ type: 'xqb:state' });
   langState = state && state.ok ? state.lang : null;
+  layoutState = state && state.ok ? state.layout : null;
   renderLangStat();
+  renderLayoutControls();
 }
 
 function refreshLangStatSoon() {
@@ -287,6 +343,7 @@ async function init() {
   settings = { ...DEFAULT_SETTINGS, ...(bag[SETTINGS_KEY] || {}) };
   settings.langFilter = L.normalize(settings.langFilter);
   settings.gifDownload = GIF.normalize(settings.gifDownload);
+  settings.layout = LAYOUT.normalize(settings.layout);
   langFilter = settings.langFilter;
   history = Array.isArray(bag[HISTORY_KEY]) ? bag[HISTORY_KEY] : [];
 
@@ -295,8 +352,31 @@ async function init() {
   $('gifEnabled').checked = settings.gifDownload.enabled;
   $('langEnabled').checked = Boolean(langFilter.enabled);
   $('langHint').textContent = LANG_HINT;
+  renderLayoutControls();
   renderGifControls();
   renderLangChips();
+
+  const setLayoutCols = (columns) => {
+    settings.layout = { ...LAYOUT.normalize(settings.layout), columns };
+    saveSettings();
+    renderLayoutControls();
+    refreshLangStatSoon();
+  };
+  $('layoutCol1').addEventListener('click', () => setLayoutCols(1));
+  $('layoutCol2').addEventListener('click', () => setLayoutCols(2));
+  $('layoutCol3').addEventListener('click', () => setLayoutCols(3));
+  $('layoutPreview').addEventListener('change', (e) => {
+    settings.layout = { ...LAYOUT.normalize(settings.layout), preview: e.target.checked };
+    saveSettings();
+    renderLayoutControls();
+    refreshLangStatSoon();
+  });
+  $('layoutHideSidebar').addEventListener('change', (e) => {
+    settings.layout = { ...LAYOUT.normalize(settings.layout), hideSidebar: e.target.checked };
+    saveSettings();
+    renderLayoutControls();
+    refreshLangStatSoon();
+  });
 
   $('enabled').addEventListener('change', (e) => {
     settings.enabled = e.target.checked;
@@ -354,7 +434,9 @@ async function init() {
 
   renderCreds(state.creds);
   langState = state.lang || null;
+  layoutState = state.layout || null;
   renderLangStat();
+  renderLayoutControls();
   if (state.creds && (state.creds.authorization || state.creds.csrf)) {
     setStatus('ok', '已连接 x.com，可以一键屏蔽 / 静音');
   } else {

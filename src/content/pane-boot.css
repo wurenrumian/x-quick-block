@@ -1,0 +1,45 @@
+/* 右侧详情预览 iframe 的首帧清理规则。
+ * 必须和 pane-boot.js 一起在 document_start 注入：早于 X 页面首帧生效，
+ * 否则 iframe 会先画出 X 的左侧导航、右侧栏与重复顶栏，随后再消失造成闪烁。
+ * 所有规则都只在 iframe 内由 pane-boot.js 打了 html[data-xqb-pane="1"] 后生效，
+ * 顶层页面不受影响。 */
+
+html[data-xqb-pane="1"] div:has(> div > main) > :first-child {
+  display: none !important;
+}
+
+html[data-xqb-pane="1"] main + aside {
+  display: none !important;
+}
+
+html[data-xqb-pane="1"] div:has(> div > div > main) {
+  max-width: none !important;
+  --x-main-column-width: 100% !important;
+  padding-inline: 0 !important;
+}
+
+html[data-xqb-pane="1"] div:has(> div > main) {
+  grid-template-columns: 1fr !important;
+}
+
+html[data-xqb-pane="1"] div:has(> main) {
+  grid-column: 1 / -1 !important;
+  grid-template-columns: 1fr !important;
+}
+
+html[data-xqb-pane="1"] main {
+  max-width: none !important;
+  width: 100% !important;
+  border-inline: 0 !important;
+  --x-main-column-width: 100% !important;
+  --x-timeline-max-width: 100% !important;
+}
+
+/* 详情预览顶部已自带后退/前进与标题，隐藏 iframe 内重复的「← 发帖」顶栏与窄屏底部主导航 */
+html[data-xqb-pane="1"] main header.x-page-header-surface,
+html[data-xqb-pane="1"] main [class*="x-page-header-inset-top"],
+html[data-xqb-pane="1"] main > header:first-child,
+html[data-xqb-pane="1"] main > div > header:first-child,
+html[data-xqb-pane="1"] div:has(> nav[aria-label]):not(main *) {
+  display: none !important;
+}

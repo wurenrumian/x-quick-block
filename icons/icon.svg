@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171E28"/>
+      <stop offset="100%" stop-color="#0B0F14"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60D5FF"/>
+      <stop offset="55%" stop-color="#1D9BF0"/>
+      <stop offset="100%" stop-color="#0E72C7"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCE7F3"/>
+    </linearGradient>
+    <mask id="cut">
+      <rect width="128" height="128" fill="#fff"/>
+      <polygon points="22,26 56,26 106,102 72,102" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+  <polygon points="78,26 102,26 50,102 26,102" fill="url(#blue)" mask="url(#cut)"/>
+  <polygon points="26,26 50,26 102,102 78,102" fill="url(#white)"/>
+</svg>

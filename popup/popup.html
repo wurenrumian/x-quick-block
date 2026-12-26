@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <title>X 一键屏蔽</title>
+    <title>Refined X</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -10,11 +10,40 @@
       <div class="brand">
         <img class="logo" src="../icons/icon48.png" alt="" width="28" height="28" />
         <div class="brand-text">
-          <h1>X 一键屏蔽</h1>
+          <h1>Refined X</h1>
           <p id="status" class="status status--idle">检测中…</p>
         </div>
       </div>
     </header>
+
+    <section class="card">
+      <div class="layout-block">
+        <div class="layout-head">
+          <strong>时间线列数</strong>
+          <span id="layoutStat" class="layout-stat"></span>
+        </div>
+        <div class="chips chips--seg" role="group" aria-label="时间线列数">
+          <button id="layoutCol1" class="chip" type="button" data-cols="1">单栏</button>
+          <button id="layoutCol2" class="chip" type="button" data-cols="2">双列</button>
+          <button id="layoutCol3" class="chip" type="button" data-cols="3">三列</button>
+        </div>
+        <p id="layoutHint" class="layout-hint"></p>
+      </div>
+      <label class="row row--border-top">
+        <span class="row-text">
+          <strong>右侧弹出帖子详情</strong>
+          <small>点击帖子从右侧滑出正文与评论，不丢滚动位置；左边缘可拖拽调宽，可与多列同时开启</small>
+        </span>
+        <input id="layoutPreview" class="switch" type="checkbox" />
+      </label>
+      <label class="row row--border-top">
+        <span class="row-text">
+          <strong>隐藏 X 右侧栏</strong>
+          <small>收起 X 原生右栏（搜索、趋势、推荐、Who to follow）；搜索改由右上角悬浮入口或 / 快捷键提供，单栏与预览模式也生效</small>
+        </span>
+        <input id="layoutHideSidebar" class="switch" type="checkbox" />
+      </label>
+    </section>
 
     <section class="card">
       <label class="row">
@@ -98,6 +127,7 @@
 
     <script src="../src/content/lang.js"></script>
     <script src="../src/content/gif.js"></script>
+    <script src="../src/content/layout.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

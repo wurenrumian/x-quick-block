@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <title>X 一键屏蔽 — 离线冒烟测试</title>
+    <title>Refined X — 离线冒烟测试</title>
     <link rel="stylesheet" href="../src/content/block.css" />
     <style>
       body { font: 13px system-ui, sans-serif; padding: 16px; }
@@ -375,6 +375,7 @@
     <script src="../src/content/lang.js"></script>
     <script src="../src/content/gif-encoder.js"></script>
     <script src="../src/content/gif.js"></script>
+    <script src="../src/content/layout.js"></script>
     <script src="../src/content/ui.js"></script>
     <script src="../src/content/main.js"></script>
     <script src="../src/content/agent.js"></script>
@@ -1168,6 +1169,284 @@
         await sleep(100);
         check('关掉 GIF 下载开关后按钮隐藏',
           document.documentElement.dataset.xqbGif === '0' && getComputedStyle(g1btn).display === 'none');
+
+        /* ---------- Refined X 别名 + 多栏瀑布流 + 右侧弹出详情预览 + 悬浮搜索 ---------- */
+        check('window.RefinedX 是 window.XQB 的别名', window.RefinedX === window.XQB);
+        check('layout 模块已加载', Boolean(XBLK.layout && XBLK.layout.configure));
+        const normBogus = XBLK.layout.normalize({ mode: 'bogus' });
+        const normSplit = XBLK.layout.normalize('split');
+        const normMasonry = XBLK.layout.normalize({ mode: 'masonry' });
+        const normCombo = XBLK.layout.normalize({ columns: 3, preview: true, previewWidth: 520 });
+        check('layout.normalize 规范化新旧配置与默认值',
+          normBogus.columns === 1 && normBogus.preview === false &&
+          normSplit.columns === 1 && normSplit.preview === true &&
+          normMasonry.columns === 2 && normMasonry.preview === false &&
+          normCombo.columns === 3 && normCombo.preview === true && normCombo.previewWidth === 520);
+
+        /* 构造模拟 X 主栏 + 侧栏 + 虚拟列表 */
+        const layoutHost = document.createElement('div');
+        layoutHost.id = 'layout-fixture';
+        layoutHost.innerHTML =
+          '<div><div>' +
+            '<main id="lx-main" style="width:1000px">' +
+              '<ul id="lx-ul" style="position:relative;height:900px;width:960px;padding:0;margin:0;list-style:none;">' +
+                '<li data-index="0" data-key="banner-0" style="position:absolute;inset-inline:0;top:0;transform:translateY(0px);height:48px;"><div>显示新帖子</div></li>' +
+                '<li data-index="1" data-key="tweet-1" style="position:absolute;inset-inline:0;top:0;transform:translateY(48px);">' +
+                  '<article id="lx-a1" style="height:120px">' +
+                    '<div class="row"><a href="/m1"><span>M1</span></a><a href="/m1"><span>@m1</span></a><a href="/m1/status/1001"><time>1m</time></a></div>' +
+                    '<div dir="auto" lang="en" class="whitespace-pre-wrap">first masonry tweet</div>' +
+                    '<div role="link" data-slot="embedded-tweet-frame" data-href="/qauthor/status/2001">' +
+                      '<article id="lx-q1"><div dir="auto" lang="en" class="whitespace-pre-wrap">quoted tweet body</div></article>' +
+                    '</div>' +
+                  '</article>' +
+                '</li>' +
+                '<li data-index="2" data-key="tweet-2" style="position:absolute;inset-inline:0;top:0;transform:translateY(168px);">' +
+                  '<article id="lx-a2" style="height:200px">' +
+                    '<div class="row"><a href="/m2"><span>M2</span></a><a href="/m2"><span>@m2</span></a><a href="/m2/status/1002"><time>2m</time></a></div>' +
+                    '<div dir="auto" lang="en" class="whitespace-pre-wrap">second masonry tweet</div>' +
+                  '</article>' +
+                '</li>' +
+                '<li data-index="3" data-key="tweet-3" style="position:absolute;inset-inline:0;top:0;transform:translateY(368px);">' +
+                  '<article id="lx-a3" style="height:100px">' +
+                    '<div class="row"><a href="/m3"><span>M3</span></a><a href="/m3"><span>@m3</span></a><a href="/m3/status/1003"><time>3m</time></a></div>' +
+                    '<div dir="auto" lang="ja" class="whitespace-pre-wrap">日本語テスト</div>' +
+                  '</article>' +
+                '</li>' +
+                '<li data-index="4" data-key="tweet-4" style="position:absolute;inset-inline:0;top:0;transform:translateY(468px);">' +
+                  '<article id="lx-a4" style="height:140px">' +
+                    '<div class="row"><a href="/m4"><span>M4</span></a><a href="/m4"><span>@m4</span></a><a href="/m4/status/1004"><time>4m</time></a></div>' +
+                    '<div dir="auto" lang="en" class="whitespace-pre-wrap">fourth masonry tweet</div>' +
+                  '</article>' +
+                '</li>' +
+              '</ul>' +
+            '</main>' +
+            '<aside id="lx-aside" style="width:420px">' +
+              '<div><div><div><form role="search"><input data-testid="SearchBox_Search_Input" placeholder="搜索" /></form></div></div>' +
+              '<div id="lx-aside-inner">Trends</div></div>' +
+            '</aside>' +
+          '</div></div>';
+        document.body.appendChild(layoutHost);
+
+        /* 1. 窄屏回退保护（3 列 → 2 列 → 1 列，预览自动关闭） */
+        XBLK.layout._setThresholds(99999, 99999, 99999);
+        window.__stubOnChanged({ 'xqb.settings': { newValue: { enabled: true, layout: { columns: 3, preview: true } } } }, 'local');
+        await sleep(120);
+        check('窄视口下多列与预览自动回退到单栏',
+          document.documentElement.dataset.xqbCols === '1' &&
+          document.documentElement.dataset.xqbPreview === '0' &&
+          !document.querySelector('.xqb-split-pane'));
+
+        /* 2. 单栏 + 右侧弹出详情预览：按需弹出（未点帖子零占位） + 点击弹出 + 拖拽调宽 + 忽略链接/Ctrl + Esc 关闭 */
+        XBLK.layout._setThresholds(0, 0, 0);
+        window.__stubOnChanged({ 'xqb.settings': { newValue: { enabled: true, layout: { columns: 1, preview: true } } } }, 'local');
+        await sleep(140);
+        check('右侧预览：开启但未点击帖子时不挂载空占位抽屉',
+          document.documentElement.dataset.xqbPreview === '1' &&
+          !document.documentElement.hasAttribute('data-xqb-preview-open') &&
+          !document.querySelector('.xqb-split-pane'));
+
+        const lxBody1 = document.querySelector('#lx-a1 [lang="en"]');
+        lxBody1.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(100);
+        const splitPaneEl = document.querySelector('.xqb-split-pane');
+        const splitFrameEl = document.querySelector('.xqb-split-frame');
+        const resizerEl = document.querySelector('.xqb-split-resizer');
+        check('右侧预览：点击帖子弹出抽屉并载入对应 status',
+          Boolean(splitPaneEl) && Boolean(splitFrameEl) && Boolean(resizerEl) &&
+          document.documentElement.dataset.xqbPreviewOpen === '1' &&
+          /\/m1\/status\/1001$/.test(splitFrameEl.src) &&
+          document.getElementById('lx-a1').classList.contains('xqb-split-selected'),
+          splitFrameEl && splitFrameEl.src);
+
+        /* 拖拽左边缘手柄实时改宽 + 双击恢复默认 */
+        const vwNow = window.innerWidth || 800;
+        const dragTargetX = Math.max(80, vwNow - 480);
+        resizerEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: dragTargetX + 60 }));
+        resizerEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 1, clientX: dragTargetX }));
+        resizerEl.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, clientX: dragTargetX }));
+        const draggedW = Math.round(parseFloat(splitPaneEl.style.width) || 0);
+        check('右侧预览：拖拽左边缘可实时调整宽度并记忆',
+          draggedW >= 360 && XBLK.layout.summary().previewWidth === draggedW,
+          'width=' + draggedW);
+        resizerEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        check('右侧预览：双击左边缘恢复自动默认宽度',
+          XBLK.layout.summary().previewWidth === 0,
+          'saved=' + XBLK.layout.summary().previewWidth);
+        await sleep(80);
+
+        /* 点作者主页链接不该被拦截成预览，且会自动收起右侧抽屉 */
+        const profileLink = document.querySelector('#lx-a2 a[href="/m2"]');
+        profileLink.addEventListener('click', (e) => e.preventDefault(), { once: true });
+        profileLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(60);
+        check('右侧预览：点击作者主页链接不被拦截并收起抽屉',
+          !document.querySelector('.xqb-split-pane') &&
+          !document.documentElement.hasAttribute('data-xqb-preview-open'));
+
+        /* 重新打开预览，测试点空白处关闭与 Ctrl+点击不拦截 */
+        lxBody1.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(80);
+        const splitFrameEl2 = document.querySelector('.xqb-split-frame');
+        const lxBody2 = document.querySelector('#lx-a2 [lang="en"]');
+        lxBody2.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
+        await sleep(60);
+        check('右侧预览：按住 Ctrl 点击不劫持原帖子',
+          !splitFrameEl2 || /\/m1\/status\/1001$/.test(splitFrameEl2.src));
+
+        /* 重新打开后点遮罩层（右栏以外任何地方） → 自动关闭右侧预览 */
+        lxBody1.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(80);
+        const backdropEl = document.querySelector('.xqb-preview-backdrop');
+        check('右侧预览：打开时渲染点击关闭遮罩层', Boolean(backdropEl));
+        backdropEl.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(60);
+        check('右侧预览：点击右栏以外遮罩区域自动关闭右侧预览',
+          !document.querySelector('.xqb-split-pane') &&
+          !document.querySelector('.xqb-preview-backdrop') &&
+          !document.documentElement.hasAttribute('data-xqb-preview-open'));
+
+        /* 点击引用推文（data-slot="embedded-tweet-frame" + data-href，无内层 a[href]）→ 在右侧打开被引用帖 */
+        const lxQuoteBody = document.querySelector('#lx-q1 [lang="en"]');
+        lxQuoteBody.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(80);
+        const quoteFrame = document.querySelector('.xqb-split-frame');
+        check('右侧预览：点击引用推文在右侧打开被引用帖而非跳转',
+          Boolean(quoteFrame) && /\/qauthor\/status\/2001$/.test(quoteFrame.src) &&
+          document.getElementById('lx-a1').classList.contains('xqb-split-selected'),
+          quoteFrame && quoteFrame.src);
+        XBLK.layout.closePreview();
+
+        /* 再次打开测搜索 + Esc 分层关闭 */
+        lxBody1.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(80);
+
+        /* 预览展开时：顶栏搜索按钮 + `/` 唤起悬浮搜索 + 第一次 Esc 关搜索、第二次 Esc 关预览 */
+        check('右侧预览：顶栏提供搜索按钮', Boolean(document.querySelector('.xqb-split-search-btn')));
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+        const nativeSearchInput = document.querySelector('#lx-aside [data-testid="SearchBox_Search_Input"]');
+        check('右侧预览：按 `/` 打开悬浮搜索并聚焦原生搜索框',
+          document.documentElement.dataset.xqbSearchOpen === '1' && document.activeElement === nativeSearchInput);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        check('右侧预览：首次 Esc 优先关闭悬浮搜索而保留预览',
+          !document.documentElement.hasAttribute('data-xqb-search-open') &&
+          document.documentElement.dataset.xqbPreviewOpen === '1');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        check('右侧预览：再次 Esc 关闭抽屉并清理选中高亮',
+          !document.querySelector('.xqb-split-pane') &&
+          !document.documentElement.hasAttribute('data-xqb-preview-open') &&
+          !document.getElementById('lx-a1').classList.contains('xqb-split-selected'));
+
+        /* 3. 双列瀑布流 + 右侧预览同时开启：2 列排版 + 跳过语言隐藏 + 同帧补偿 + 点卡片弹出抽屉不毁瀑布流 */
+        window.__stubOnChanged({
+          'xqb.settings': {
+            newValue: {
+              enabled: true,
+              langFilter: { enabled: true, langs: ['ja'] },
+              layout: { columns: 2, preview: true }
+            }
+          }
+        }, 'local');
+        await sleep(200);
+        const lxUl = document.getElementById('lx-ul');
+        const lxLis = Array.from(lxUl.children);
+        const rBanner = lxLis[0].getBoundingClientRect();
+        const rCard1 = lxLis[1].getBoundingClientRect();
+        const rCard2 = lxLis[2].getBoundingClientRect();
+        const rCard4 = lxLis[4].getBoundingClientRect();
+        check('双列瀑布流：激活并接管虚拟列表',
+          document.documentElement.dataset.xqbCols === '2' &&
+          lxUl.classList.contains('xqb-masonry-list') &&
+          !document.querySelector('.xqb-split-pane'));
+        check('双列瀑布流：非帖子横幅占满全宽',
+          lxLis[0].dataset.xqbM === 'full' && rBanner.width > rCard1.width * 1.6,
+          Math.round(rBanner.width) + ' vs ' + Math.round(rCard1.width));
+        check('双列瀑布流：卡片排成左右两列且横坐标错开',
+          lxLis[1].dataset.xqbM === 'card' && lxLis[2].dataset.xqbM === 'card' &&
+          Math.abs(rCard2.left - rCard1.left) > 200 && Math.abs(rCard2.top - rCard1.top) <= 2,
+          JSON.stringify({ c1: [Math.round(rCard1.left), Math.round(rCard1.top)], c2: [Math.round(rCard2.left), Math.round(rCard2.top)] }));
+        check('双列瀑布流：日语隐藏卡片被跳过不留洞',
+          lxLis[3].dataset.xqbM === 'hidden' &&
+          Math.abs(rCard4.left - rCard1.left) <= 2 &&
+          Math.abs(rCard4.top - (rCard1.bottom + 12)) <= 3,
+          JSON.stringify({ c1b: Math.round(rCard1.bottom), c4t: Math.round(rCard4.top), m3: lxLis[3].dataset.xqbM }));
+
+        /* 多列 + 右侧预览共存：点双列里的卡片，右侧弹出预览的同时瀑布流保持原位 */
+        lxBody1.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(80);
+        check('多列与右侧预览共存：点卡片弹出预览抽屉且双列瀑布流保持激活',
+          document.documentElement.dataset.xqbCols === '2' &&
+          document.documentElement.dataset.xqbPreviewOpen === '1' &&
+          lxUl.classList.contains('xqb-masonry-list') &&
+          Boolean(document.querySelector('.xqb-split-frame')));
+        XBLK.layout.closePreview();
+
+        /* 同步补偿：X 改写 li.style.transform 时微任务立即更新 --xqb-dy，不等下一帧 */
+        const dyBeforeTf = parseFloat(lxLis[1].style.getPropertyValue('--xqb-dy')) || 0;
+        lxLis[1].style.transform = 'translateY(148px)';
+        await Promise.resolve();
+        await Promise.resolve();
+        const dyAfterTf = parseFloat(lxLis[1].style.getPropertyValue('--xqb-dy')) || 0;
+        check('双列瀑布流：X 改写 transform 后同帧微任务同步补偿 --xqb-dy',
+          Math.abs((dyAfterTf - dyBeforeTf) - (-100)) <= 1,
+          dyBeforeTf + ' -> ' + dyAfterTf);
+
+        /* 4. 三列瀑布流：3 张可见卡片排到 3 个不同横坐标列 */
+        window.__stubOnChanged({
+          'xqb.settings': {
+            newValue: {
+              enabled: true,
+              langFilter: { enabled: true, langs: ['ja'] },
+              layout: { columns: 3, preview: true }
+            }
+          }
+        }, 'local');
+        await sleep(160);
+        const r3c1 = lxLis[1].getBoundingClientRect();
+        const r3c2 = lxLis[2].getBoundingClientRect();
+        const r3c4 = lxLis[4].getBoundingClientRect();
+        check('三列瀑布流：三张可见卡片排到左/中/右三列且顶端对齐',
+          document.documentElement.dataset.xqbCols === '3' &&
+          r3c1.left + 150 < r3c2.left &&
+          r3c2.left + 150 < r3c4.left &&
+          Math.abs(r3c1.top - r3c2.top) <= 2 &&
+          Math.abs(r3c2.top - r3c4.top) <= 2,
+          JSON.stringify([Math.round(r3c1.left), Math.round(r3c2.left), Math.round(r3c4.left)]));
+
+        /* 瀑布流悬浮搜索：有浮动按钮、`/` 快捷键、无原生搜索框时退回内置搜索框 */
+        const searchFab = document.querySelector('.xqb-search-fab');
+        check('多列瀑布流：显示右上角悬浮搜索入口', Boolean(searchFab) && !searchFab.hidden);
+        const origSearchForm = document.querySelector('#lx-aside form[role="search"]');
+        origSearchForm.remove();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+        const fallbackForm = document.querySelector('.xqb-search-fallback');
+        const fallbackInput = document.querySelector('.xqb-search-fallback-input');
+        check('多列瀑布流：无原生搜索框时 `/` 打开内置悬浮搜索栏',
+          document.documentElement.dataset.xqbSearchOpen === '1' &&
+          Boolean(fallbackForm) && !fallbackForm.hidden &&
+          document.activeElement === fallbackInput);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        check('多列瀑布流：Esc 关闭内置悬浮搜索栏',
+          !document.documentElement.hasAttribute('data-xqb-search-open') && fallbackForm.hidden);
+
+        /* 5. 切回单栏且关闭预览：彻底清理 */
+        window.__stubOnChanged({
+          'xqb.settings': {
+            newValue: {
+              enabled: true,
+              langFilter: { enabled: false, langs: [] },
+              layout: { columns: 1, preview: false }
+            }
+          }
+        }, 'local');
+        await sleep(160);
+        check('切回单栏：清理所有瀑布流标记与自定义偏移并隐藏悬浮搜索入口',
+          document.documentElement.dataset.xqbCols === '1' &&
+          document.documentElement.dataset.xqbPreview === '0' &&
+          !lxUl.classList.contains('xqb-masonry-list') &&
+          !lxLis[1].dataset.xqbM &&
+          !lxLis[1].style.getPropertyValue('--xqb-dx') &&
+          (!searchFab || searchFab.hidden));
+        layoutHost.remove();
 
         const failed = results.filter((r) => !r.pass);
         document.getElementById('result').textContent =
