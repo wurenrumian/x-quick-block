@@ -1032,9 +1032,13 @@
   const masonryStates = new WeakMap();
   const activeMasonryLists = new Set();
   const MASONRY_ANIM_NAMES = new Set(['xqb-scroll-col-2', 'xqb-scroll-col-3']);
-  const MASONRY_SCROLL_IDLE_MS = 140;
+  const MASONRY_SCROLL_END_MS = 120;
+  const MASONRY_SCROLL_SAFETY_MS = 'onscrollend' in window ? 1400 : 200;
+  const MASONRY_SCROLL_ARM_MS = 180;
   let masonryScrolling = false;
   let masonryScrollTimer = 0;
+  let masonryWheelGuardOn = false;
+  let masonryPointerHeld = false;
 
   function masonryAnimations(ul) {
     if (typeof ul.getAnimations !== 'function') return [];
@@ -1049,44 +1053,127 @@
     }
   }
 
-  function setMasonryPlaying(playing) {
-    if (masonryScrolling === playing) return;
-    masonryScrolling = playing;
+  function hasMasonryLists() {
+    if (activeColumns < 2) return false;
     for (const ul of activeMasonryLists) {
-      if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
-        setMasonryListPlaying(ul, playing);
-      }
+      if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) return true;
     }
+    return false;
   }
 
-  function startMasonryScroll() {
-    setMasonryPlaying(true);
+  /* 只在静止/暂停时监听非 passive wheel：滚轮事件必须等主线程先 play() 再滚动，
+     否则合成器会先滚一帧、下一帧再被动画补偿，出现反向抽动。
+     滚动期间移除监听，避免影响合成器滚动性能；静止后由 setMasonryPlaying(false) 加回。 */
+  function updateMasonryWheelGuard() {
+    if (IN_PANE) return;
+    const need = !masonryScrolling && hasMasonryLists();
+    if (need === masonryWheelGuardOn) return;
+    masonryWheelGuardOn = need;
+    if (need) window.addEventListener('wheel', onMasonryWheel, { passive: false });
+    else window.removeEventListener('wheel', onMasonryWheel);
+  }
+
+  function setMasonryPlaying(playing) {
+    if (masonryScrolling !== playing) {
+      masonryScrolling = playing;
+      for (const ul of activeMasonryLists) {
+        if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
+          setMasonryListPlaying(ul, playing);
+        }
+      }
+    }
+    updateMasonryWheelGuard();
+  }
+
+  function scheduleMasonryPause(delay) {
     clearTimeout(masonryScrollTimer);
     masonryScrollTimer = setTimeout(() => {
       masonryScrollTimer = 0;
+      if (masonryPointerHeld) return;
       setMasonryPlaying(false);
-    }, MASONRY_SCROLL_IDLE_MS);
+    }, delay);
+  }
+
+  function armMasonryScroll(delay) {
+    if (!hasMasonryLists()) {
+      updateMasonryWheelGuard();
+      return;
+    }
+    setMasonryPlaying(true);
+    scheduleMasonryPause(delay || MASONRY_SCROLL_END_MS);
   }
 
   function stopMasonryScroll() {
-    if (masonryScrollTimer) {
-      clearTimeout(masonryScrollTimer);
-      masonryScrollTimer = 0;
-    }
+    clearTimeout(masonryScrollTimer);
+    masonryScrollTimer = 0;
+    masonryPointerHeld = false;
     setMasonryPlaying(false);
   }
 
   function onMasonryScroll() {
-    if (activeColumns < 2) return;
-    let hasList = false;
-    for (const ul of activeMasonryLists) {
-      if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
-        hasList = true;
-        break;
-      }
+    if (!hasMasonryLists()) return;
+    armMasonryScroll(MASONRY_SCROLL_SAFETY_MS);
+  }
+
+  function onMasonryScrollEnd() {
+    if (!hasMasonryLists() || !masonryScrolling || masonryPointerHeld) return;
+    scheduleMasonryPause(MASONRY_SCROLL_END_MS);
+  }
+
+  function onMasonryWheel() {
+    if (!hasMasonryLists()) return;
+    armMasonryScroll(MASONRY_SCROLL_ARM_MS);
+  }
+
+  function onMasonryTouchStart() {
+    if (!hasMasonryLists()) return;
+    armMasonryScroll(MASONRY_SCROLL_ARM_MS);
+  }
+
+  function onMasonryScrollKey(ev) {
+    if (!hasMasonryLists() || ev.defaultPrevented) return;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (isEditableTarget(ev.target)) return;
+    const key = ev.key;
+    if (
+      key !== ' ' &&
+      key !== 'PageDown' &&
+      key !== 'PageUp' &&
+      key !== 'Home' &&
+      key !== 'End' &&
+      key !== 'ArrowDown' &&
+      key !== 'ArrowUp'
+    ) {
+      return;
     }
-    if (!hasList) return;
-    startMasonryScroll();
+    armMasonryScroll(MASONRY_SCROLL_ARM_MS);
+  }
+
+  function onMasonryPointerDown(ev) {
+    if (!hasMasonryLists() || ev.button !== 0) return;
+    const root = document.documentElement;
+    const sbw = Math.max(0, window.innerWidth - root.clientWidth);
+    if (sbw > 0 && ev.clientX >= root.clientWidth) {
+      masonryPointerHeld = true;
+      armMasonryScroll(MASONRY_SCROLL_SAFETY_MS);
+      return;
+    }
+    /* 点击「显示新帖」等按钮可能触发程序化平滑滚动；提前进入 running */
+    if (ev.target && ev.target.closest && ev.target.closest('main')) {
+      armMasonryScroll(MASONRY_SCROLL_ARM_MS);
+    }
+  }
+
+  function onMasonryPointerUp() {
+    if (!masonryPointerHeld) return;
+    masonryPointerHeld = false;
+    if (masonryScrolling) scheduleMasonryPause(MASONRY_SCROLL_ARM_MS);
+  }
+
+  function onMasonryWindowBlur() {
+    if (!masonryPointerHeld) return;
+    masonryPointerHeld = false;
+    if (masonryScrolling) scheduleMasonryPause(MASONRY_SCROLL_ARM_MS);
   }
 
   function isVirtualFeedList(ul) {
@@ -1235,7 +1322,7 @@
         ul.classList.add('xqb-masonry-list');
         activeMasonryLists.add(ul);
         if (masonryScrolling) setMasonryListPlaying(ul, true);
-        else if ((window.scrollY || 0) > 0) startMasonryScroll();
+        else if ((window.scrollY || 0) > 0) armMasonryScroll(MASONRY_SCROLL_ARM_MS);
       }
 
       const ulRect = ul.getBoundingClientRect();
@@ -1542,7 +1629,7 @@
 
     if (activeColumns >= 2) {
       updateMasonry();
-      if (prevCols !== activeColumns && (window.scrollY || 0) > 0) startMasonryScroll();
+      if (prevCols !== activeColumns && (window.scrollY || 0) > 0) armMasonryScroll(MASONRY_SCROLL_ARM_MS);
     }
     if (previewActive) {
       bindPreviewListeners();
@@ -1551,6 +1638,7 @@
 
     bindGlobalKeyListeners();
     syncSearchUi();
+    updateMasonryWheelGuard();
   }
 
   function scheduleUpdate() {
@@ -1603,6 +1691,13 @@
     window.addEventListener('resize', scheduleUpdate, { passive: true });
     window.addEventListener('popstate', scheduleUpdate);
     window.addEventListener('scroll', onMasonryScroll, { passive: true });
+    window.addEventListener('scrollend', onMasonryScrollEnd, { passive: true });
+    window.addEventListener('touchstart', onMasonryTouchStart, { passive: true });
+    window.addEventListener('keydown', onMasonryScrollKey);
+    window.addEventListener('pointerdown', onMasonryPointerDown, { capture: true, passive: true });
+    window.addEventListener('pointerup', onMasonryPointerUp, { capture: true, passive: true });
+    window.addEventListener('pointercancel', onMasonryPointerUp, { capture: true, passive: true });
+    window.addEventListener('blur', onMasonryWindowBlur);
   }
 
   XBLK.layout = {
