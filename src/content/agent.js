@@ -20,7 +20,7 @@
   if (!host) return;
 
   const TAG = '__xblk_api';
-  const VERSION = '1.4.0';
+  const VERSION = '1.6.0';
   const ACTION_LABEL = { block: '屏蔽', unblock: '撤销屏蔽', mute: '静音', unmute: '撤销静音' };
   /* 完整链接里的这些路径不是用户名（裸 handle 不受影响，用户明确写了就照用） */
   const URL_RESERVED = new Set([

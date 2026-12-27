@@ -135,11 +135,13 @@
   display: none !important;
 }
 
-/* 新布局的每条帖子外面还套着一层 role="link" 的单元格（带内边距），
-   只藏 article 会留下一条空白，所以连外壳一起藏；
-   转帖是「外壳 article > 真正的帖子 article」，外壳也要一起藏 */
+/* 新布局的每条帖子外面还套着一层单元格 div[role="article"]（带 padding 和 border）
+   或旧布局的 role="link"；只藏 article 会留下 24px 空白条，在多列里表现为一块空卡片，
+   所以连外壳一起藏。转帖是「外壳 article > 真正的帖子 article」，外壳也要一起藏 */
 [role="link"]:has(article.xqb-hidden),
 [role="link"]:has(article.xqb-lang-hidden),
+[role="article"]:has(article.xqb-hidden),
+[role="article"]:has(article.xqb-lang-hidden),
 article:has(article.xqb-hidden),
 article:has(article.xqb-lang-hidden) {
   display: none !important;

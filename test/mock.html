@@ -748,10 +748,15 @@
           Boolean(t5lang) && t5lang.querySelector('.xqb-lang-label').textContent === '英语',
           t5lang && t5lang.textContent);
 
-        /* 时间线上的语言标记只展示，点了不会改设置 */
+        /* 时间线上的语言标记只展示，点了不会改设置，也不冒泡到外层卡片 */
+        let langBubbled = false;
+        const langSpy = () => { langBubbled = true; };
+        t5.addEventListener('click', langSpy);
         t5lang.click();
+        t5.removeEventListener('click', langSpy);
         await sleep(200);
         check('点语言标记不会隐藏任何帖子', !t5.classList.contains('xqb-lang-hidden'));
+        check('点语言标记不冒泡到外层卡片', !langBubbled);
         check('语言标记不是按钮', t5lang.tagName === 'SPAN', t5lang.tagName);
         check('语言标记提示去弹窗设置', /弹窗/.test(t5lang.title || ''), t5lang.title);
 
@@ -1192,6 +1197,7 @@
               '<ul id="lx-ul" style="position:relative;height:900px;width:960px;padding:0;margin:0;list-style:none;">' +
                 '<li data-index="0" data-key="banner-0" style="position:absolute;inset-inline:0;top:0;transform:translateY(0px);height:48px;"><div>显示新帖子</div></li>' +
                 '<li data-index="1" data-key="tweet-1" style="position:absolute;inset-inline:0;top:0;transform:translateY(48px);">' +
+                  '<div role="article" style="padding:12px 16px;border-bottom:1px solid #ddd;">' +
                   '<article id="lx-a1" style="height:120px">' +
                     '<div class="row"><a href="/m1"><span>M1</span></a><a href="/m1"><span>@m1</span></a><a href="/m1/status/1001"><time>1m</time></a></div>' +
                     '<div dir="auto" lang="en" class="whitespace-pre-wrap">first masonry tweet</div>' +
@@ -1199,24 +1205,31 @@
                       '<article id="lx-q1"><div dir="auto" lang="en" class="whitespace-pre-wrap">quoted tweet body</div></article>' +
                     '</div>' +
                   '</article>' +
+                  '</div>' +
                 '</li>' +
                 '<li data-index="2" data-key="tweet-2" style="position:absolute;inset-inline:0;top:0;transform:translateY(168px);">' +
+                  '<div role="article" style="padding:12px 16px;border-bottom:1px solid #ddd;">' +
                   '<article id="lx-a2" style="height:200px">' +
                     '<div class="row"><a href="/m2"><span>M2</span></a><a href="/m2"><span>@m2</span></a><a href="/m2/status/1002"><time>2m</time></a></div>' +
                     '<div dir="auto" lang="en" class="whitespace-pre-wrap">second masonry tweet</div>' +
                   '</article>' +
+                  '</div>' +
                 '</li>' +
                 '<li data-index="3" data-key="tweet-3" style="position:absolute;inset-inline:0;top:0;transform:translateY(368px);">' +
+                  '<div role="article" style="padding:12px 16px;border-bottom:1px solid #ddd;">' +
                   '<article id="lx-a3" style="height:100px">' +
                     '<div class="row"><a href="/m3"><span>M3</span></a><a href="/m3"><span>@m3</span></a><a href="/m3/status/1003"><time>3m</time></a></div>' +
                     '<div dir="auto" lang="ja" class="whitespace-pre-wrap">日本語テスト</div>' +
                   '</article>' +
+                  '</div>' +
                 '</li>' +
                 '<li data-index="4" data-key="tweet-4" style="position:absolute;inset-inline:0;top:0;transform:translateY(468px);">' +
+                  '<div role="article" style="padding:12px 16px;border-bottom:1px solid #ddd;">' +
                   '<article id="lx-a4" style="height:140px">' +
                     '<div class="row"><a href="/m4"><span>M4</span></a><a href="/m4"><span>@m4</span></a><a href="/m4/status/1004"><time>4m</time></a></div>' +
                     '<div dir="auto" lang="en" class="whitespace-pre-wrap">fourth masonry tweet</div>' +
                   '</article>' +
+                  '</div>' +
                 '</li>' +
               '</ul>' +
             '</main>' +
@@ -1366,6 +1379,8 @@
           JSON.stringify({ c1: [Math.round(rCard1.left), Math.round(rCard1.top)], c2: [Math.round(rCard2.left), Math.round(rCard2.top)] }));
         check('双列瀑布流：日语隐藏卡片被跳过不留洞',
           lxLis[3].dataset.xqbM === 'hidden' &&
+          lxLis[3].clientHeight === 0 &&
+          getComputedStyle(lxLis[3].querySelector('[role="article"]')).display === 'none' &&
           Math.abs(rCard4.left - rCard1.left) <= 2 &&
           Math.abs(rCard4.top - (rCard1.bottom + 12)) <= 3,
           JSON.stringify({ c1b: Math.round(rCard1.bottom), c4t: Math.round(rCard4.top), m3: lxLis[3].dataset.xqbM }));
@@ -1389,6 +1404,34 @@
         check('双列瀑布流：X 改写 transform 后同帧微任务同步补偿 --xqb-dy',
           Math.abs((dyAfterTf - dyBeforeTf) - (-100)) <= 1,
           dyBeforeTf + ' -> ' + dyAfterTf);
+
+        /* 已排好版的卡片被一键屏蔽：整个 role="article" 外壳一起藏掉，li 归零并被瀑布流跳过 */
+        const lxA4 = lxLis[4].querySelector('article');
+        const lxWrap4 = lxA4.parentElement;
+        const lxBtn4 = lxA4.querySelector('.xqb-btn');
+        check('双列瀑布流：卡片挂上了屏蔽按钮', Boolean(lxBtn4));
+        const savedBlockApi = XBLK.api.block;
+        XBLK.api.block = async (h) => ({ ok: true, via: 'rest', message: '', handle: h });
+        lxBtn4.click();
+        await sleep(150);
+        check('双列瀑布流：屏蔽已排版卡片后整条不可见并被跳过',
+          lxA4.classList.contains('xqb-hidden') &&
+          lxLis[4].dataset.xqbM === 'hidden' &&
+          lxLis[4].clientHeight === 0 &&
+          getComputedStyle(lxWrap4).display === 'none',
+          JSON.stringify({ cls: lxA4.className, m: lxLis[4].dataset.xqbM, h: lxLis[4].clientHeight, wrap: getComputedStyle(lxWrap4).display }));
+        const m4Toast = [...document.querySelectorAll('.xqb-toast')].find((t) => /已屏蔽 @m4/.test(t.textContent));
+        const m4Undo = m4Toast && m4Toast.querySelector('.xqb-toast-action');
+        check('双列瀑布流：屏蔽后提示条提供撤销', Boolean(m4Undo));
+        m4Undo.click();
+        await sleep(150);
+        XBLK.api.block = savedBlockApi;
+        check('双列瀑布流：撤销屏蔽后恢复为可见卡片',
+          !lxA4.classList.contains('xqb-hidden') &&
+          lxLis[4].dataset.xqbM === 'card' &&
+          lxLis[4].clientHeight > 100 &&
+          getComputedStyle(lxWrap4).display !== 'none',
+          JSON.stringify({ cls: lxA4.className, m: lxLis[4].dataset.xqbM, h: lxLis[4].clientHeight }));
 
         /* 4. 三列瀑布流：3 张可见卡片排到 3 个不同横坐标列 */
         window.__stubOnChanged({

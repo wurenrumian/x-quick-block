@@ -312,6 +312,11 @@
     if (!btn) {
       btn = ui.createLangButton();
       btn.dataset.lang = code;
+      /* 纯展示：不触发外层卡片的跳转 / 预览，也不改设置 */
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
       actions.appendChild(btn);
     }
 
@@ -729,6 +734,8 @@
       ui.setMuteButtonState(btn, muted.has(key) ? 'done' : 'idle');
     }
     scheduleSqueeze();
+    /* 多列瀑布流不归 squeezeLists 管，显式触发一次重排，不依赖 ResizeObserver 时机 */
+    if (layout) layout.scheduleUpdate();
   }
 
   /* ---------------- 本地历史（弹窗里能撤销） ---------------- */
