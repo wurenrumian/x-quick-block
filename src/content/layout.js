@@ -28,6 +28,16 @@
   const PANE_CLOSE_TAG = '__xqb_pane_close';
 
   const STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)(?:\/)?$/;
+  /* 个人主页（/handle 及其选项卡）：多列 CSS 会把 main 撑到 1100px+，主页头部会变得超宽，
+     所以只关多列，保留右侧预览。排除保留根路径（/home、/notifications 等）避免误伤。 */
+  const PROFILE_PATH_RE = /^\/([A-Za-z0-9_]{1,15})(?:\/(with_replies|highlights|media|likes|articles))?\/?$/i;
+  const RESERVED_ROOT = new Set([
+    'home', 'explore', 'notifications', 'bookmarks', 'messages', 'jobs', 'premium',
+    'communities', 'search', 'lists', 'compose', 'settings', 'login', 'signup',
+    'logout', 'i', 'intent', 'intents', 'share', 'oauth', 'account', 'sessions',
+    'tos', 'privacy', 'rules', 'download', 'about', 'grok', 'spaces', 'chat',
+    'connect_people', 'who_to_follow', 'accessibility', 'tips', 'verified', 'xai'
+  ]);
   const NON_DETAIL_SUBPATH_RE = /^\/[A-Za-z0-9_]{1,15}\/status\/\d+\/(photo|video|analytics|quotes|retweets|likes|hidden)\b/i;
   const EXCLUDED_PATH_RE = /^\/(messages|settings|compose|login|signup|i\/(grok|flow|chat|keyboard_shortcuts))(\/|$)/i;
   const STATUS_PAGE_RE = /^\/[A-Za-z0-9_]{1,15}\/status\/\d+(\/|$)/i;
@@ -164,6 +174,13 @@
     return !EXCLUDED_PATH_RE.test(path);
   }
 
+  function isProfilePath(path) {
+    const m = PROFILE_PATH_RE.exec(path);
+    if (!m) return false;
+    if (!m[2] && RESERVED_ROOT.has(m[1].toLowerCase())) return false;
+    return true;
+  }
+
   function resolveLayoutState(cfg) {
     if (IN_PANE) return { columns: 1, preview: false };
     const path = location.pathname || '/';
@@ -172,10 +189,12 @@
     }
     const vw = effectiveViewportWidth();
     let cols = 1;
-    if (cfg.columns === 3) {
-      cols = vw >= cols3MinWidth ? 3 : vw >= cols2MinWidth ? 2 : 1;
-    } else if (cfg.columns === 2) {
-      cols = vw >= cols2MinWidth ? 2 : 1;
+    if (!isProfilePath(path)) {
+      if (cfg.columns === 3) {
+        cols = vw >= cols3MinWidth ? 3 : vw >= cols2MinWidth ? 2 : 1;
+      } else if (cfg.columns === 2) {
+        cols = vw >= cols2MinWidth ? 2 : 1;
+      }
     }
     const preview = Boolean(cfg.preview && vw >= previewMinWidth);
     return { columns: cols, preview };

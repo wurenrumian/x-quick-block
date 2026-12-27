@@ -645,6 +645,9 @@ html[data-xqb-hide-sidebar="1"] main + aside {
   overflow: visible !important;
   pointer-events: none !important;
   z-index: 65 !important;
+  /* 折叠后的右侧栏里仍有粘性头部残留的 ::before 白条（bg-primary），会在左上角露出白块；
+     整栏隐藏可见性，只把保留的搜索框包装层重新显示 */
+  visibility: hidden !important;
 }
 
 /* 注意：:where() 里不能写以组合器开头的相对选择器（`:where(> *)` 会匹配 0 个元素）。
@@ -668,6 +671,12 @@ html[data-xqb-preview-open="1"][data-xqb-search-open="1"] main + aside div:has(f
   position: static !important;
   z-index: auto !important;
   overflow: visible !important;
+}
+
+html[data-xqb-cols="2"] main + aside div:has(> form[role="search"]),
+html[data-xqb-cols="3"] main + aside div:has(> form[role="search"]),
+html[data-xqb-hide-sidebar="1"] main + aside div:has(> form[role="search"]) {
+  visibility: visible !important;
 }
 
 html[data-xqb-cols="2"] main,

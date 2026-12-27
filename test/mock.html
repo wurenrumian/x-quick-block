@@ -1455,6 +1455,40 @@
           Math.abs(r3c2.top - r3c4.top) <= 2,
           JSON.stringify([Math.round(r3c1.left), Math.round(r3c2.left), Math.round(r3c4.left)]));
 
+        /* 4.1 个人主页保持单栏：多列在 /handle 不生效，/home 与通知页照旧 */
+        const origPath = location.pathname;
+        history.replaceState(null, '', '/someone_profile');
+        XBLK.layout.refresh();
+        check('个人主页：强制单栏不留瀑布流标记',
+          document.documentElement.dataset.xqbCols === '1' &&
+          !lxUl.classList.contains('xqb-masonry-list'),
+          JSON.stringify({ cols: document.documentElement.dataset.xqbCols, cls: lxUl.className }));
+        history.replaceState(null, '', '/someone_profile/media');
+        XBLK.layout.refresh();
+        check('个人主页选项卡：同样强制单栏',
+          document.documentElement.dataset.xqbCols === '1',
+          document.documentElement.dataset.xqbCols);
+        history.replaceState(null, '', '/home');
+        XBLK.layout.refresh();
+        check('保留根路径 /home 仍保持三列',
+          document.documentElement.dataset.xqbCols === '3',
+          document.documentElement.dataset.xqbCols);
+        history.replaceState(null, '', origPath);
+        XBLK.layout.refresh();
+        check('离开个人主页后恢复三列瀑布流',
+          document.documentElement.dataset.xqbCols === '3' &&
+          lxUl.classList.contains('xqb-masonry-list'),
+          JSON.stringify({ cols: document.documentElement.dataset.xqbCols, cls: lxUl.className }));
+
+        /* 4.2 折叠右侧栏的可见性：整栏 hidden，避免粘性头部 ::before 白条露出；搜索包装层仍 visible */
+        const asideEl = document.getElementById('lx-aside');
+        const searchWrap = asideEl.querySelector(':scope > div > div > div:has(> form[role="search"])');
+        check('三列折叠右栏：aside 与残留头部不可见，搜索包装层保持可见',
+          getComputedStyle(asideEl).visibility === 'hidden' &&
+          getComputedStyle(asideEl.querySelector('#lx-aside-inner')).display === 'none' &&
+          getComputedStyle(searchWrap).visibility === 'visible',
+          JSON.stringify({ aside: getComputedStyle(asideEl).visibility, wrap: getComputedStyle(searchWrap).visibility }));
+
         /* 瀑布流悬浮搜索：有浮动按钮、`/` 快捷键、无原生搜索框时退回内置搜索框 */
         const searchFab = document.querySelector('.xqb-search-fab');
         check('多列瀑布流：显示右上角悬浮搜索入口', Boolean(searchFab) && !searchFab.hidden);
