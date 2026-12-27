@@ -1035,14 +1035,59 @@
   const MASONRY_SCROLL_END_MS = 120;
   const MASONRY_SCROLL_SAFETY_MS = 'onscrollend' in window ? 1400 : 200;
   const MASONRY_SCROLL_ARM_MS = 180;
+  const MASONRY_SYNC_MS = 80;
   let masonryScrolling = false;
   let masonryScrollTimer = 0;
   let masonryWheelGuardOn = false;
   let masonryPointerHeld = false;
+  let masonryScrollRo = null;
+  let lastMasonryScrollH = 0;
+  let lastMasonryClientH = 0;
 
   function masonryAnimations(ul) {
     if (typeof ul.getAnimations !== 'function') return [];
     return ul.getAnimations().filter((anim) => MASONRY_ANIM_NAMES.has(anim.animationName));
+  }
+
+  function recordMasonryScrollMetrics() {
+    const se = document.scrollingElement;
+    if (!se) return false;
+    const sh = se.scrollHeight;
+    const ch = se.clientHeight;
+    const changed = sh !== lastMasonryScrollH || ch !== lastMasonryClientH;
+    lastMasonryScrollH = sh;
+    lastMasonryClientH = ch;
+    return changed;
+  }
+
+  /* ScrollTimeline 在 paused 状态下把 currentTime 存成百分比 (scrollY / maxScroll)。
+     一旦 X 在视口下方加载新帖或图片撑高导致 scrollHeight / ul.height 变化，
+     paused 动画会按旧百分比重算偏移，导致整屏卡片下移（肉眼像向上瞬移一下）。
+     在 MutationObserver / ResizeObserver（绘制前）侦测到高度变化时短暂 play()
+     让 ScrollTimeline 按真实 scrollY 重算，80ms 后再 pause() 恢复 ClearType。
+     始终不卸载 animation-name，避免恢复首帧出现 currentTime === null 的滞后。 */
+  function syncMasonryScrollHeight(force) {
+    if (activeColumns < 2 || !hasMasonryLists()) return;
+    const changed = recordMasonryScrollMetrics();
+    if ((!changed && !force) || masonryScrolling) return;
+    if ((window.scrollY || 0) <= 0) return;
+    armMasonryScroll(MASONRY_SYNC_MS);
+  }
+
+  function ensureMasonryScrollRo() {
+    if (IN_PANE || masonryScrollRo || typeof ResizeObserver !== 'function') return;
+    const body = document.body;
+    if (!body) return;
+    masonryScrollRo = new ResizeObserver(() => {
+      syncMasonryScrollHeight(false);
+    });
+    masonryScrollRo.observe(body);
+  }
+
+  function disconnectMasonryScrollRo() {
+    if (!masonryScrollRo) return;
+    masonryScrollRo.disconnect();
+    masonryScrollRo = null;
   }
 
   function setMasonryListPlaying(ul, playing) {
@@ -1069,8 +1114,8 @@
     const need = !masonryScrolling && hasMasonryLists();
     if (need === masonryWheelGuardOn) return;
     masonryWheelGuardOn = need;
-    if (need) window.addEventListener('wheel', onMasonryWheel, { passive: false });
-    else window.removeEventListener('wheel', onMasonryWheel);
+    if (need) window.addEventListener('wheel', onMasonryWheel, { passive: false, capture: true });
+    else window.removeEventListener('wheel', onMasonryWheel, { capture: true });
   }
 
   function setMasonryPlaying(playing) {
@@ -1079,8 +1124,13 @@
       for (const ul of activeMasonryLists) {
         if (ul.isConnected && ul.classList.contains('xqb-masonry-list')) {
           setMasonryListPlaying(ul, playing);
+          if (!playing) {
+            const st = masonryStates.get(ul);
+            if (st) st.lastUlHeight = ul.style.height || '';
+          }
         }
       }
+      if (!playing) recordMasonryScrollMetrics();
     }
     updateMasonryWheelGuard();
   }
@@ -1247,6 +1297,7 @@
                   st.lastSizes.set(ul, w);
                   changed = true;
                 }
+                syncMasonryScrollHeight(false);
               } else {
                 const h = Math.ceil(target.getBoundingClientRect().height);
                 if (st.lastSizes.get(target) !== h) {
@@ -1267,6 +1318,14 @@
               if (rec.type === 'childList') {
                 dirty = true;
                 break;
+              }
+              if (rec.type === 'attributes' && rec.target === ul) {
+                const uh = ul.style.height || '';
+                if (st.lastUlHeight !== uh) {
+                  st.lastUlHeight = uh;
+                  syncMasonryScrollHeight(true);
+                }
+                continue;
               }
               if (rec.type === 'attributes' && rec.target.parentElement === ul) {
                 const attr = rec.attributeName;
@@ -1297,6 +1356,7 @@
       lastTransform: new WeakMap(),
       lastSizes: new WeakMap(),
       lastUlW: 0,
+      lastUlHeight: ul.style.height || '',
       lastCols: 0,
       layingOut: false
     };
@@ -1306,7 +1366,7 @@
       st.observed.add(ul);
     }
     if (mo) {
-      mo.observe(ul, { childList: true });
+      mo.observe(ul, { childList: true, attributes: true, attributeFilter: ['style'] });
     }
     return st;
   }
@@ -1321,6 +1381,9 @@
       if (!ul.classList.contains('xqb-masonry-list')) {
         ul.classList.add('xqb-masonry-list');
         activeMasonryLists.add(ul);
+        ensureMasonryScrollRo();
+        recordMasonryScrollMetrics();
+        st.lastUlHeight = ul.style.height || '';
         if (masonryScrolling) setMasonryListPlaying(ul, true);
         else if ((window.scrollY || 0) > 0) armMasonryScroll(MASONRY_SCROLL_ARM_MS);
       }
@@ -1577,6 +1640,9 @@
   }
 
   function clearMasonry() {
+    disconnectMasonryScrollRo();
+    lastMasonryScrollH = 0;
+    lastMasonryClientH = 0;
     stopMasonryScroll();
     for (const ul of Array.from(activeMasonryLists)) {
       const st = masonryStates.get(ul);
@@ -1629,6 +1695,7 @@
 
     if (activeColumns >= 2) {
       updateMasonry();
+      ensureMasonryScrollRo();
       if (prevCols !== activeColumns && (window.scrollY || 0) > 0) armMasonryScroll(MASONRY_SCROLL_ARM_MS);
     }
     if (previewActive) {

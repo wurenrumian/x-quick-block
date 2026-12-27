@@ -581,7 +581,8 @@ html.xqb-resizing {
 
 /* 滚动补偿挂在 ul.xqb-masonry-list 本身（2 列 0.5x / 3 列 0.667x）。
    scroll-driven translate 动画在滚动期间合成到线程保证贴合滚动；平时由 layout.js
-   用 WAAPI pause() 暂停（CSS 默认 paused），暂停时 Chromium 恢复文字 ClearType。
+   用 WAAPI pause() 暂停（CSS 默认 paused）以恢复文字 ClearType；scrollHeight 或
+   ul.style.height 变化时在绘制前短暂 play() 重算百分比再暂停，避免瞬移。
    不用 top：会改变 X 虚拟列表读到的布局几何，导致漏加载 / 上方帖子被回收。 */
 @keyframes xqb-scroll-col-2 {
   from {
