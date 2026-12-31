@@ -394,11 +394,9 @@ html[data-xqb-cols="3"][data-xqb-preview-open="1"] ul.xqb-masonry-list > li[data
 @keyframes xqb-drawer-in {
   from {
     transform: translateX(28px);
-    opacity: 0.72;
   }
   to {
     transform: translateX(0);
-    opacity: 1;
   }
 }
 
