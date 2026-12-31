@@ -237,15 +237,6 @@
 
     /* 语言过滤不依赖用户名，先套上：认不出作者也能把内容收起来 */
     const langCode = isArticle ? lang.detect(card) : '';
-    /* 只在「马上要被藏起来」的这一刻量一次高度：整条 li 变 0 高后就量不到了 */
-    if (
-      isArticle &&
-      !card.classList.contains(lang.HIDDEN) &&
-      lang.shouldHide(settings.langFilter, langCode)
-    ) {
-      const hostLi = card.closest('li');
-      if (hostLi) rememberHeight(hostLi);
-    }
     if (isArticle) lang.apply(card, langCode, settings.langFilter);
 
     const author = findAuthor(card);
@@ -279,11 +270,7 @@
       card.dataset.xqbCard = key;
       if (!isArticle) card.dataset.xqbKind = 'cell';
       /* 已经屏蔽/静音过的作者，新挂载的卡片也直接收起来 */
-      if (blocked.has(key) || muted.has(key)) {
-        const li = card.closest('li');
-        if (li) rememberHeight(li);
-        card.classList.add('xqb-hidden');
-      }
+      if (blocked.has(key) || muted.has(key)) card.classList.add('xqb-hidden');
 
       /* X 重渲染作者行时可能把旧按钮留在卡片别处，清掉，避免出现两个按钮 */
       for (const stale of card.querySelectorAll('.xqb-actions')) {
@@ -375,28 +362,18 @@
   }
 
   /* ---------------- 新布局的虚拟列表 ----------------
-   * X 的 ul 是 position:relative，每条 li 是 position:absolute + translateY(...)，
-   * 高度和后面的位移都算在行内样式里。藏掉一条只会让这条变 0 高，后面的位移还是
-   * X 按旧高度写的，所以要把被藏条目的高度从后面的条目里扣掉。
+   * X 的 ul 是 position:relative，每条 li 是 position:absolute + translateY(...)。
+   * 条目被藏掉（广告 / 语言 / 屏蔽）后，X 自己会把后面条目的 translateY 和
+   * ul.style.height 按 0 高重算（实测隐藏第 1/2 条后，后面的 base 直接归 0）。
    *
-   * transform 归 X 所有，我们一个字都不改：X 滚动时会重写 translateY，改它就会
-   * 和 X 打架（一帧空白、一帧跳回）。这里改用独立的 CSS 属性 translate 叠加偏移
-   * （它和 transform 是两个属性，会一起生效），X 怎么重写 transform 都不会覆盖它。
-   *
-   * 每个条目的最终位置 = X 给的位置 - 它上方所有「整条被藏掉」的高度，
-   * 再用上一条的底边兜底，保证任何情况下都不会叠压。
+   * 早期 X 不会自己收，我们曾按记忆高度逐条扣减；现在 X 会收，再扣一次就把第一条
+   * 可见帖子推到顶栏上面，顶部留下大块空白。所以这里只做「实际间隙收敛」：
+   * 读当前真实高度，从第一条可见条目开始让每条紧贴前一条底边，只在 X 还没收完、
+   * 或者图片撑高等导致真实位置出现空隙/叠压时用 translate 补差（transform 仍归 X）。
    */
 
-  const visibleHeights = new WeakMap(); // li -> 上一次可见时的高度
-  /* ul -> { base, adjusted }：X 给的完整占位高度，以及我们扣掉空白后写回去的高度 */
-  const listHeights = new WeakMap();
   let squeezeScheduled = false;
   let squeezeTimer = 0;
-
-  function rememberHeight(li) {
-    const h = Math.round(li.getBoundingClientRect().height);
-    if (h > 0) visibleHeights.set(li, h);
-  }
 
   /* X 给的位置（只读 transform；translate 是我们自己叠加的，不算在内） */
   function readBaseY(li) {
@@ -431,22 +408,36 @@
 
   function squeezeLists() {
     /* 没有藏起来的条目、也没有还没清掉的偏移 → 正常滚动完全不碰 DOM */
-    if (!document.querySelector('.xqb-hidden, .xqb-lang-hidden, .xqb-shifted, .xqb-squeezed')) return;
+    if (!document.querySelector('.xqb-hidden, .xqb-lang-hidden, .xqb-shifted')) return;
 
     for (const ul of document.querySelectorAll('ul')) {
       if (!ul.isConnected || !isVirtualList(ul)) continue;
       if (layout && layout.managesList(ul)) continue;
-      if (!ul.querySelector('.xqb-hidden, .xqb-lang-hidden, .xqb-shifted, .xqb-squeezed')) continue;
+      const hasFiltered = Boolean(ul.querySelector('.xqb-hidden, .xqb-lang-hidden'));
+      if (!hasFiltered) {
+        /* 过滤已关掉 / 隐藏条目被 X 回收：清掉我们留下的偏移，恢复 X 原生布局 */
+        for (const li of ul.children) {
+          if (li.tagName !== 'LI') continue;
+          if (li.style.translate) li.style.translate = '';
+          if (li.classList.contains('xqb-shifted')) li.classList.remove('xqb-shifted');
+        }
+        continue;
+      }
 
-      /* 先读：base / 高度 / 该扣多少，全部读完再写，避免读写交替触发同步布局 */
+      /* 先读：位置 / 高度，全部读完再写，避免读写交替触发同步布局 */
       const rows = [];
+      const poolRows = [];
       for (const li of ul.children) {
         if (li.tagName !== 'LI') continue;
+        /* X 的虚拟列表把回收的条目留成 <li hidden> 放在末尾。它们没有真实位置，
+           不能当可见条目参与底边累加，也不能残留 translate，否则复用时会错位。 */
+        if (li.hasAttribute('hidden')) {
+          poolRows.push(li);
+          continue;
+        }
         const rect = li.getBoundingClientRect();
-        const height = Math.round(rect.height);
-        /* X 偶尔把整条 li 设成 0 高但里面还有可见内容（回复页），用 scrollHeight 兜底 */
-        const effective = height > 0 ? height : li.scrollHeight;
-        if (effective > 0) visibleHeights.set(li, effective);
+        /* 用小数高度：逐条 Math.round 会累积误差，把后面条目慢慢带偏 */
+        const effective = rect.height > 0 ? rect.height : li.scrollHeight;
         rows.push({
           li,
           base: readBaseY(li),
@@ -454,69 +445,80 @@
           hidden: Boolean(hiddenCardIn(li))
         });
       }
-      if (!rows.length) continue;
 
-      /* X 的 translateY 是每条在模型里的起点，相邻两条的差就是这条原本的高度。
-         虚拟列表回收 DOM 后，新挂载就已经被藏掉的条目量不到高度，靠这个差值
-         也能算出该扣多少，后面的帖子才不会留在原位空出一大块。 */
-      for (let i = 0; i < rows.length; i += 1) {
-        const row = rows[i];
-        const next = rows[i + 1];
-        const modelH = next ? next.base - row.base : row.height;
-        if (modelH > 0) visibleHeights.set(row.li, modelH);
-        /* 只有整条都被藏掉才扣；回复页里还留着上下文父帖时不扣 */
-        row.cut =
-          row.hidden && row.height === 0
-            ? modelH > 0
-              ? modelH
-              : visibleHeights.get(row.li) || 0
-            : 0;
-      }
-
-      let cutAbove = 0;
       let prevBottom = 0;
-      let totalCut = 0;
+      let sawHidden = false;
+      let firstVisible = true;
       for (const row of rows) {
-        const target = Math.max(row.base - cutAbove, prevBottom);
+        /* 整条被藏掉且高度归 0：不占位，也不写 translate；后面的可见条目会贴上来 */
+        if (row.hidden && row.height <= 0) {
+          row.offset = 0;
+          sawHidden = true;
+          continue;
+        }
+        let target;
+        if (firstVisible) {
+          /* 上方已经有被藏掉的条目时，第一条可见条目应贴到列表起点 0；
+             否则尊重 X 给的 base。 */
+          target = sawHidden ? 0 : row.base;
+          firstVisible = false;
+        } else {
+          target = prevBottom;
+        }
         row.offset = Math.abs(target - row.base) < 0.5 ? 0 : target - row.base;
         prevBottom = target + row.height;
-        cutAbove += row.cut;
-        totalCut += row.cut;
       }
 
       /* 再写：只动 translate，不动 transform */
       for (const row of rows) {
         if (row.offset) {
-          row.li.style.translate = '0 ' + row.offset + 'px';
-          row.li.classList.add('xqb-shifted');
+          const val = '0 ' + (Math.round(row.offset * 100) / 100) + 'px';
+          if (row.li.style.translate !== val) row.li.style.translate = val;
+          if (!row.li.classList.contains('xqb-shifted')) row.li.classList.add('xqb-shifted');
         } else {
           if (row.li.style.translate) row.li.style.translate = '';
-          row.li.classList.remove('xqb-shifted');
+          if (row.li.classList.contains('xqb-shifted')) row.li.classList.remove('xqb-shifted');
         }
       }
-
-      /* ul 的 height 是 X 按全部帖子算出来的占位高度。条目藏掉后高度变 0，
-         但占位不跟着缩就会在页面底部留下大片空白，所以把扣掉的总高度也从
-         ul 上减掉。X 滚动时会重写这个 height：当前值不等于我们上次写的值时，
-         就把它当成 X 的新基准，再重新扣一次，不跟 X 打架。 */
-      const inlineH = parseFloat(ul.style.height || '') || 0;
-      let rec = listHeights.get(ul);
-      if (!rec) {
-        rec = { base: inlineH, adjusted: inlineH };
-        listHeights.set(ul, rec);
-      } else if (Math.abs(inlineH - rec.adjusted) > 1) {
-        rec.base = inlineH;
-        rec.adjusted = inlineH;
+      for (const li of poolRows) {
+        if (li.style.translate) li.style.translate = '';
+        if (li.classList.contains('xqb-shifted')) li.classList.remove('xqb-shifted');
       }
-      const targetH = Math.max(0, Math.round(rec.base - totalCut));
-      if (Math.abs(inlineH - targetH) >= 1) {
-        ul.style.height = targetH + 'px';
-        rec.adjusted = targetH;
-        ul.classList.add('xqb-squeezed');
-      } else if (!totalCut && ul.classList.contains('xqb-squeezed')) {
-        ul.classList.remove('xqb-squeezed');
-      }
+      observeSqueezeList(ul);
     }
+  }
+
+  /* X 会把隐藏条目的高度从后面的 translateY 里扣掉，也会重写 ul.style.height；
+     这些属性变化不会产生 childList，之前只能等 4s 兜底扫描才重算，期间偏移会
+     停在旧值。给有过滤卡片的列表挂属性观察，让收敛和 X 的模型更新落在同一帧。
+     写回时值不同才写，避免观察器自触发循环。 */
+  const squeezeObserved = new WeakSet();
+  const squeezeAttrObserver =
+    typeof MutationObserver === 'function'
+      ? new MutationObserver((records) => {
+          for (const record of records) {
+            const target = record.target;
+            if (!target || target.nodeType !== 1) continue;
+            if (target.tagName === 'UL') {
+              scheduleSqueeze();
+              return;
+            }
+            if (target.tagName === 'LI' && target.parentElement && target.parentElement.tagName === 'UL') {
+              scheduleSqueeze();
+              return;
+            }
+          }
+        })
+      : null;
+
+  function observeSqueezeList(ul) {
+    if (!squeezeAttrObserver || squeezeObserved.has(ul)) return;
+    squeezeObserved.add(ul);
+    squeezeAttrObserver.observe(ul, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['style', 'hidden']
+    });
   }
 
   function scheduleSqueeze() {
@@ -531,7 +533,7 @@
       }
       squeezeLists();
     };
-    /* rAF 让「藏起来」和「扣高度」落在同一帧，不会先闪一下空白再跳；
+    /* rAF 让「藏起来」和偏移修正落在同一帧，不会先闪一下空白再跳；
        后台/被遮挡的窗口里 rAF 可能不跑，用定时器兜底 */
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
     squeezeTimer = setTimeout(run, 60);
@@ -722,8 +724,6 @@
   /* 屏蔽 / 静音都只是本地先把这条内容收起来：两种状态任一存在就保持隐藏 */
   function applyState(key) {
     for (const card of document.querySelectorAll('[data-xqb-card="' + key + '"]')) {
-      const li = card.closest('li');
-      if (li) rememberHeight(li);
       card.classList.toggle('xqb-hidden', blocked.has(key) || muted.has(key));
     }
     for (const btn of document.querySelectorAll('.xqb-btn[data-handle="' + key + '"]')) {

@@ -470,6 +470,31 @@
           vt3Tops.every((top, i) => Math.abs(vt3TopsAfter[i] - top) < 1),
           JSON.stringify({ before: vt3Tops, after: vt3TopsAfter }));
 
+        /* X 自己把隐藏条目变 0 高并重算后续 base（g4/g5 提前）时不能二次扣减，
+           否则第一条可见帖子会被负 translate 推到顶栏上面、顶部留大块空白 */
+        vt3Lis[2].style.transform = 'translateY(200px)';
+        vt3Lis[3].style.transform = 'translateY(200px)';
+        vt3Lis[4].style.transform = 'translateY(300px)';
+        await sleep(150);
+        check('虚拟列表：X 已自行收拢隐藏条目时不二次扣减',
+          Math.abs(readY(vt3Lis[3]) - 200) < 1 && Math.abs(readY(vt3Lis[4]) - 300) < 1,
+          JSON.stringify({ g4: readY(vt3Lis[3]), g5: readY(vt3Lis[4]) }));
+        check('虚拟列表：X 已自行收拢后可见条目仍无空白',
+          vt3Gaps().length === 0, JSON.stringify(vt3Gaps()));
+
+        /* 虚拟列表末尾的 <li hidden> 是 X 的回收池，不能给它写 translate */
+        const poolLi = document.createElement('li');
+        poolLi.hidden = true;
+        poolLi.style.cssText =
+          'position:absolute;left:0;top:0;width:100%;transform:translateY(0px);translate:0 999px';
+        poolLi.classList.add('xqb-shifted');
+        vt3.appendChild(poolLi);
+        await sleep(350);
+        check('虚拟列表：回收池里的 hidden 行不残留偏移',
+          !poolLi.style.translate && !poolLi.classList.contains('xqb-shifted'),
+          JSON.stringify({ translate: poolLi.style.translate, cls: poolLi.className }));
+        poolLi.remove();
+
         /* 动态插入：模拟无限滚动 */
         const t4 = document.createElement('article');
         t4.dataset.testid = 'tweet';
